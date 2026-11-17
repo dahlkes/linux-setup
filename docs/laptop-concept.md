@@ -72,36 +72,55 @@ nvme0n1p2  LUKS2 rest    argon2id, label "cryptroot"
 zram (zstd, ram/2, prio 100) for normal swapping
 ```
 
-- archinstall sets: Limine, `linux` + `linux-lts` (LTS as a fallback boot entry), `intel-ucode`,
-  NetworkManager with the iwd backend, pipewire, and a systemd-based initramfs. It stores no credentials;
-  the disk and user passwords are typed in the TUI.
-- **Limine instead of GRUB**, the same as Omarchy. It gives bootable snapshots (`limine-snapper-sync`),
-  a themable menu, and clean Secure Boot via `sbctl` + `limine enroll-config`. GRUB's LUKS2 and Secure
-  Boot story is worse.
+- archinstall sets: Limine with Plymouth, `linux` + `linux-lts` (LTS as a fallback boot entry),
+  `intel-ucode`, NetworkManager with the iwd backend, pipewire, bluetooth, power-profiles-daemon, zram.
+- **`install.sh` instead of `archinstall --config-url`:** archinstall needs exact partition sizes for
+  the real disk and silently installs *without* LUKS when the config has no encryption password. So
+  `install.sh` runs on the ISO, measures the disk, asks for the passphrases (RAM only, shredded
+  afterwards), renders the config from the `archinstall.json` template and checks it with the same
+  rules archinstall applies (`make test-laptop` does that for a 512n and a 4Kn disk).
+- **Limine instead of GRUB**, the same as Omarchy: bootable snapshots (`limine-snapper-sync`), a
+  themable menu, and clean Secure Boot. GRUB's LUKS2 and Secure Boot story is worse.
+- **Console keymap `us`** although the keyboard is US International: dead keys at the LUKS prompt
+  make passphrases with `' " ` ~ ^` hard to type. The desktop uses `us(intl)`.
 
 ### `envs/laptop/post-install.sh` → idempotent steps `envs/laptop/steps/NN-*.sh`
 
-It reuses `log/warn/die/require_root/require_cmd/load_host` from `lib/common.sh`. Each step can be run
-on its own: `post-install.sh [step…]`.
+Each step can be run on its own (`post-install.sh [step…]`); the runbook
+[`envs/laptop/README.md`](../envs/laptop/README.md) lists them all. The design decisions:
 
-| Step | Content |
-|---|---|
-| `10-snapper` | snapper configs `root` + `home` (timeline: home hourly/7 days, root only pre/post), `snap-pac`, `limine-snapper-sync`, `limine-mkinitcpio-hook` |
-| `20-hibernate` | swapfile on `@swap` (`btrfs filesystem mkswapfile`). `/etc/systemd/sleep.conf.d/`: `HibernateDelaySec=90min`. logind: lid → `suspend-then-hibernate`, power key → menu. Resume via the systemd initramfs (HibernateLocation EFI var, so no `resume_offset` needed). **No kernel lockdown**, because it would block hibernate. |
-| `30-boot-look` | Plymouth (theme in the palette style, LUKS prompt), mkinitcpio hooks `systemd … plymouth sd-encrypt`, `quiet splash`, Limine theme (colors/wallpaper), silent boot |
-| `35-framework` | kernel params to test: `nvme.noacpi=1`, s2idle vs `mem_sleep_default=deep` (picked after measuring battery drain), `power-profiles-daemon`, `fprintd`, `framework_tool`, iio-sensor-proxy (ambient light) |
-| `40-secureboot` (manual, BIOS in Setup Mode) | `sbctl create-keys && sbctl enroll-keys -m` (keep Microsoft keys for option ROMs), sign Limine + kernels, pacman hook, `limine enroll-config` |
-| `50-network-security` | **firewalld + NetworkManager zones**: `home` (trusted Wi-Fi: KDE Connect 1714–1764, Syncthing 22000/21027) vs `public` (default: nothing inbound). MAC randomization on foreign Wi-Fi. Tailscale with its interface in its own zone. sshd off (Tailscale SSH if needed). Mild sysctl hardening (`kptr_restrict`, `dmesg_restrict`, unprivileged BPF off, `ptrace_scope=1`). Persistent journald with a size limit. |
-| `60-session` | greetd `initial_session` = `niri-session` (autologin after LUKS). hypridle enforces lock on suspend and lid close. Autologin gives PAM no password, so gnome-keyring can't unlock itself: the keyring holds only low-value secrets and gets an empty password, which is acceptable because the disk is LUKS-encrypted (same as Omarchy). High-value secrets stay in GPG and the password manager. |
-| `70-nas` | NFSv4.1 automount over Tailscale (`x-systemd.automount, x-systemd.idle-timeout=10min, soft, timeo=50`). **No credentials**: the NAS only exports to the laptop's Tailscale IP. Mounts: `/mnt/nas/{home,photo,media,shared}`. The NAS name comes from `NAS_HOST` in the host file (MagicDNS short name). |
-| `80-phone-system` | `v4l2loopback` modprobe config (phone camera as webcam), udev rules and the adb group |
-| `90-maintenance` | `fstrim.timer`, `btrfs-scrub@-.timer` (monthly), `paccache.timer`, `reflector.timer`, `fwupd-refresh.timer`, `systemd-oomd` |
+- **systemd initramfs** (`10-boot`). archinstall builds the busybox one (`encrypt` hook) unless a
+  FIDO2 key is used. The systemd one is needed for the themed Plymouth LUKS prompt and for resuming
+  from the btrfs swapfile via the HibernateLocation EFI variable (no `resume_offset`). The LUKS volume
+  is described in `/etc/crypttab.initramfs`, not on the cmdline, so archinstall's original entries
+  still boot if the switch ever fails halfway.
+- **UKIs built by `limine-mkinitcpio-hook`** (AUR). The UKI embeds the cmdline, so under Secure Boot
+  an edited `limine.conf` can't change it. Kernel parameters live as one fragment per step in
+  `/etc/myos/cmdline.d/` and are rebuilt once per run.
+- **Snapper on the flat layout** (`15-snapper`): root only pre/post via snap-pac, home hourly for 7
+  days. Restoring goes through `limine-snapper-restore`; `snapper rollback` doesn't fit because the
+  cmdline mounts `subvol=/@` explicitly.
+- **Hibernate** (`20-hibernate`): swapfile = RAM + 1 GiB at the lowest priority behind zram; lid →
+  suspend-then-hibernate after 90 min. **No kernel lockdown**, because it would block hibernate.
+- **Secure Boot** (`40-secureboot`, manual): own keys plus Microsoft's (option ROMs). **No
+  `limine enroll-config`**: limine-snapper-sync rewrites `limine.conf` after every snapshot, and an
+  enrolled hash would then stop the machine from booting. The signed UKIs cover the cmdline instead.
+- **Network** (`50-network-security`): public zone is the default and closed (only DHCPv6); home and
+  tailnet zones allow KDE Connect + Syncthing. Stable random MACs per network, no sshd, mild sysctl
+  hardening, persistent journal.
+- **Session** (`60-session`): greetd autologin into niri after the LUKS prompt, tuigreet as fallback.
+  Autologin gives PAM no password, so gnome-keyring can't unlock itself: the keyring holds only
+  low-value secrets and gets an empty password, which is acceptable because the disk is
+  LUKS-encrypted (same as Omarchy). High-value secrets stay in GPG and the password manager.
+- **NAS** (`70-nas`): NFSv4.1 automounts over Tailscale, no credentials; the NAS exports only to the
+  laptop's Tailscale IP.
 
-It ends with `lib/bootstrap.sh laptop`.
+The order on a fresh install: `post-install.sh` → `lib/bootstrap.sh laptop` (niri comes from
+myLinuxConfig) → `post-install.sh session` → optionally `post-install.sh secureboot`.
 
-**Also in this repo:** a laptop host file (`ENV=laptop MACHINE=laptop HOST=… NAS_HOST=…`), `jq`
-validation of `archinstall.json` and `make test-laptop-vm` (QEMU + OVMF) in the Makefile, and
-`gitleaks` as a pre-commit hook and CI check, because the repo is public.
+**Also in this repo:** the host file `hosts/framework13.env`, `make test-laptop`, and `make vm`
+(QEMU + OVMF, repo shared into the VM). Still open: `gitleaks` as a pre-commit hook and CI check
+(`make secrets` exists for local scans).
 
 ## Phase 2 – The desktop (myLinuxConfig)
 

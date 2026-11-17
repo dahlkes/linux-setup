@@ -7,7 +7,7 @@ packages and dotfiles. This repo is public and contains no secrets.
 | Environment | Host file          | OS                          | How you get it                         | Status  |
 |-------------|--------------------|-----------------------------|----------------------------------------|---------|
 | `wsl`       | –                  | Arch Linux (WSL2)           | `.wsl` image from GitHub Releases      | planned |
-| `laptop`    | –                  | Arch + niri, LUKS + btrfs + snapper + Limine | Arch ISO + `archinstall --config-url` | concept |
+| `laptop`    | `hosts/framework13` | Arch + niri, LUKS + btrfs + snapper + Limine | Arch ISO + `envs/laptop/install.sh` | in progress |
 | `pi-kiosk`  | `hosts/pi2b-kiosk` | Raspberry Pi OS Lite 32-bit | `make pi HOST=pi2b-kiosk DEV=/dev/sdX` | planned |
 | `pi-server` | `hosts/pi1-server` | Raspberry Pi OS Lite 32-bit | `make pi HOST=pi1-server DEV=/dev/sdX` | planned |
 

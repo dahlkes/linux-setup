@@ -4,6 +4,7 @@
 |---|---|
 | [`roadmap.md`](roadmap.md) | The overall design: layers 0–2, repo layout, how each environment is provisioned, GitHub strategy, implementation order. |
 | [`laptop-concept.md`](laptop-concept.md) | The full design for the `laptop` environment: Arch + niri on a Framework 13 (11th Gen), including NAS, phone and coding-agent integration. |
+| [`../envs/laptop/README.md`](../envs/laptop/README.md) | Runbook for the laptop: install from the ISO, post-install steps, VM testing, recovery. |
 | `phone.md` *(planned)* | Checklisted runbook for pairing the phone (KDE Connect, Quick Share, scrcpy, DAVx5, Tailscale). |
 | `../envs/nas/README.md` *(planned)* | Runbook for the Synology baseline and the compose files. |
 
@@ -38,8 +39,11 @@ or email addresses in docs.
 
 - [x] Concept written and approved; roadmap switched from GRUB to Limine and extended with NAS and phone
 - [ ] Phase 0 – backup of the current install, firmware updates, BIOS settings *(manual, on the laptop)*
-- [ ] Phase 1 – `envs/laptop/archinstall.json`, `post-install.sh` + `steps/NN-*.sh`, laptop host file,
-      Makefile checks, tested in a QEMU/OVMF VM
+- [x] Phase 1 – written: `install.sh` + archinstall template and renderer, `post-install.sh` with 12
+      steps, `hosts/framework13.env`, `make test-laptop`, `make vm`. Passes `make test` (lint, dry-run
+      rendering for 512n and 4Kn disks).
+- [ ] Phase 1 – tested in the QEMU/OVMF VM (install, LUKS prompt, snapshots in Limine, hibernate)
+- [ ] Phase 1 – installed on the Framework (sleep drain test, fingerprint, firewall scan)
 - [ ] Phase 2 – desktop in myLinuxConfig: package layers, theme engine, niri/waybar/walker configs
 - [ ] Phase 3 – editor adaptations for native Linux
 - [ ] Phase 4 – NAS runbook + compose (rest-server, Syncthing hub, ntfy)
@@ -47,4 +51,6 @@ or email addresses in docs.
 - [ ] Phase 6 – coding agent as system assistant
 - [ ] Phase 7 – UX integrity review on hardware
 
-**Next step:** Phase 1 in the VM, while Phase 0 (backup) happens on the laptop.
+**Next step:** test Phase 1 in the VM (`make vm ISO=…`), while Phase 0 (backup) happens on the
+laptop. Things only the VM can confirm: the `/etc/default/limine` keys and the `ROOT_SNAPSHOTS_PATH`
+setting of the AUR Limine tools, and that archinstall mounts `/home/.snapshots` after `/home`.

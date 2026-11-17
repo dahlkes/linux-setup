@@ -17,6 +17,22 @@ The full design and roadmap are in `docs/roadmap.md`.
 - `make lint` runs shellcheck on all `*.sh`, plus shfmt (`-i 2 -ci`) if it is installed.
 - `make test-bootstrap` dry-runs `lib/bootstrap.sh` for every machine type. A single one:
   `GITHUB_USER=test ./lib/bootstrap.sh --dry-run pi-server`.
+- `make test-laptop` validates `envs/laptop/archinstall.json` and renders it for a 512n and a 4Kn disk
+  (`envs/laptop/install.sh --dry-run framework13` prints the rendered config). `make test` runs all of
+  the above.
+- `make vm ISO=<archlinux.iso>` boots a QEMU/OVMF test VM with the repo shared in (see
+  `envs/laptop/README.md`). Nothing in `envs/laptop/steps/` can run outside the real system or a VM.
+
+## Laptop env conventions
+
+- `post-install.sh` runs `steps/NN-name.sh` in order, each sourced in its own subshell with
+  `lib/common.sh`, `envs/laptop/lib.sh` and the host file loaded. Line 2 of a step is its `--list`
+  description; a `# manual` line makes it run only when named. Steps must be idempotent.
+- Write files with `put` / `put_block` (they set `PUT_CHANGED`; don't pipe into them, that runs them in a
+  subshell). Kernel parameters only via `cmdline <step> …`; anything that needs an initramfs/UKI/Limine
+  rebuild calls `mark_boot_dirty`, and `boot_apply` runs once at the end.
+- In steps, use `if …; then …; fi` instead of `cond && action`: a false condition on a step's last line
+  would fail the whole run.
 
 ## Architecture
 
