@@ -50,12 +50,17 @@ or email addresses in docs.
 - [ ] Phase 2 – checked in the VM: `niri validate`, the look on every surface, theme switch
 - [ ] Phase 2 – still open: `os-workspace` (project sessions), webapps, battery-limit toggle,
       restic/vdirsyncer timers (with Phase 4), Emacs daemon + org clock export (with Phase 3)
-- [ ] Phase 3 – editor adaptations for native Linux
+- [x] Phase 3 – Emacs config runs in WSL and on native Linux (`my/wsl-p`): D-Bus notifications,
+      `xdg-open`, theme synced both ways with `os-theme`, capture frame for Super+C, org clock in the
+      bar; palettes aligned with the Emacs theme variants; `emacs-wayland` as a user service on the
+      laptop, org-protocol handler. 685 Emacs tests pass (14 new).
+- [ ] Phase 3 – still open: agent in the editor (claude-code-ide.el or agent-shell; needs a new
+      pinned package in the straight lockfile)
 - [ ] Phase 4 – NAS runbook + compose (rest-server, Syncthing hub, ntfy)
 - [ ] Phase 5 – phone runbook
 - [ ] Phase 6 – coding agent as system assistant
 - [ ] Phase 7 – UX integrity review on hardware
 
-**Next step:** test Phase 1 in the VM (`make vm ISO=…`), while Phase 0 (backup) happens on the
+**Next step:** test Phases 1–3 in the VM (`make vm ISO=…`), while Phase 0 (backup) happens on the
 laptop. Things only the VM can confirm: the `/etc/default/limine` keys and the `ROOT_SNAPSHOTS_PATH`
 setting of the AUR Limine tools, and that archinstall mounts `/home/.snapshots` after `/home`.
