@@ -1,0 +1,50 @@
+# Documentation
+
+| Document | What it covers |
+|---|---|
+| [`roadmap.md`](roadmap.md) | The overall design: layers 0–2, repo layout, how each environment is provisioned, GitHub strategy, implementation order. |
+| [`laptop-concept.md`](laptop-concept.md) | The full design for the `laptop` environment: Arch + niri on a Framework 13 (11th Gen), including NAS, phone and coding-agent integration. |
+| `phone.md` *(planned)* | Checklisted runbook for pairing the phone (KDE Connect, Quick Share, scrcpy, DAVx5, Tailscale). |
+| `../envs/nas/README.md` *(planned)* | Runbook for the Synology baseline and the compose files. |
+
+The repo-level [`README.md`](../README.md) has the quick start, and [`CLAUDE.md`](../CLAUDE.md) has the
+rules for working on the repo with a coding agent.
+
+## How the pieces fit
+
+```
+Arch ISO / WSL / SD card
+  └─ layer 0–1 (this repo): disk, LUKS, bootloader, /etc, system services
+       └─ lib/bootstrap.sh <machine>
+            └─ layer 2 (myLinuxConfig, private): packages, dotfiles, user services, secrets
+```
+
+Everything that needs root or `/etc` lives here. Software is only ever added in myLinuxConfig
+`packages.yaml`. This repo is public: no secrets, tokens, keys or passwords, and no private hostnames
+or email addresses in docs.
+
+## Progress
+
+### Foundation
+
+- [x] Repo scaffold: `lib/common.sh`, `lib/bootstrap.sh`, Makefile (`lint`, `test-bootstrap`), host files
+      for both Pis
+- [x] `bootstrap.sh` dry-run passes for `wsl`, `laptop`, `pi-kiosk`, `pi-server`
+- [ ] CI (`.github/workflows/ci.yml`): shellcheck, shfmt, `jq`, bootstrap smoke test, gitleaks
+- [ ] WSL image build + release
+- [ ] Pi flash + cloud-init roles
+
+### Laptop feature (see `laptop-concept.md`)
+
+- [x] Concept written and approved; roadmap switched from GRUB to Limine and extended with NAS and phone
+- [ ] Phase 0 – backup of the current install, firmware updates, BIOS settings *(manual, on the laptop)*
+- [ ] Phase 1 – `envs/laptop/archinstall.json`, `post-install.sh` + `steps/NN-*.sh`, laptop host file,
+      Makefile checks, tested in a QEMU/OVMF VM
+- [ ] Phase 2 – desktop in myLinuxConfig: package layers, theme engine, niri/waybar/walker configs
+- [ ] Phase 3 – editor adaptations for native Linux
+- [ ] Phase 4 – NAS runbook + compose (rest-server, Syncthing hub, ntfy)
+- [ ] Phase 5 – phone runbook
+- [ ] Phase 6 – coding agent as system assistant
+- [ ] Phase 7 – UX integrity review on hardware
+
+**Next step:** Phase 1 in the VM, while Phase 0 (backup) happens on the laptop.
