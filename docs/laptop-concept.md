@@ -1,0 +1,324 @@
+# Laptop concept: Arch + niri on the Framework 13 (11th Gen)
+
+The design for the `laptop` environment: a calm, consistent, good-looking personal OS on niri. It
+must be stable on the Framework, with suspend and hibernate working, and secure by default. The NAS, the
+phone and a coding agent are built in as core parts, not add-ons. Omarchy is the reference for the look
+and for its menu and info-panel concepts. We copy concepts, not code.
+
+This repo owns layers 0–1 (see `roadmap.md`). The desktop, packages and agent config live in the
+private myLinuxConfig repo, and the editor parts live in the Emacs config. This document describes all
+of them so the whole system can be read in one place.
+
+## Decisions
+
+- **Disk:** one LUKS2 container with btrfs subvolumes, not a separate `/home` partition.
+- **Shell:** Omarchy-style composable parts on niri, themed by our own theme engine.
+- **Unlock:** LUKS passphrase at a themed Plymouth prompt, then autologin.
+- **Bootloader:** Limine instead of GRUB (see Phase 1).
+- **NAS:** backup target, sync hub, network shares, calendar/contacts/photos, and self-hosted apps.
+
+## Design principles
+
+These are the review criteria for every phase.
+
+1. **One system, not a collection of parts.** One palette, one font pair, one corner radius, one gap
+   size and one animation curve on every surface: boot, lock screen, bar, menus, terminal, editor and
+   GTK/Qt.
+2. **Everything reachable in at most two keystrokes, and every menu discoverable.** `Super` is the OS
+   layer, with mnemonic bindings and a built-in cheatsheet.
+3. **Every change is reversible.** Snapper before every package transaction, bootable snapshots, all
+   config in git, and agent changes always go through git.
+4. **Declarative and reproducible.** Wiping the laptop and running two commands brings it back.
+5. **Secure by default, convenient by design.** No listening services on foreign networks, secrets
+   never in the public repo, and the agent never has passwordless root.
+
+## Responsibility map
+
+| Concern | Where |
+|---|---|
+| Disk, LUKS, Limine, Plymouth, Secure Boot, swap/hibernate, sleep policy, greetd autologin, firewalld, Tailscale, NFS automounts, v4l2loopback/udev, maintenance timers | **myLinuxSetup** `envs/laptop/` + `hosts/<laptop>.env` |
+| Packages (layers), niri/waybar/walker/…, theme engine, `os-*` scripts, user services, restic, vdirsyncer, `~/.claude/` (agent config) | **myLinuxConfig** |
+| Linux adaptations, theme sync, capture, agent integration in the editor | **Emacs config** |
+| DSM baseline, shares, NFS rules, Syncthing hub, rest-server, ntfy, self-hosted apps as compose files (no secrets) | **myLinuxSetup** `envs/nas/` (runbook + compose) |
+| Phone setup (apps, pairing) | runbook `docs/phone.md` (manual, checklisted) |
+
+---
+
+## Phase 0 – Preparation (on the current install)
+
+1. **Back up the current laptop to the NAS before anything is wiped:** `/home`, `~/.ssh`, `~/.gnupg`,
+   and an offline export of the GPG key.
+2. Update the firmware with `fwupdmgr`: the latest 11th-Gen BIOS (3.x) and the **Goodix fingerprint
+   firmware**. 11th Gen needs this update before fprintd works.
+3. In the BIOS: set a supervisor password and a battery charge limit (80%). Put Secure Boot into
+   *Setup Mode* (erase keys) right before the `40-secureboot` step.
+4. Write down the RAM size, which sets the swap size for hibernate.
+
+## Phase 1 – Provisioning (layers 0–1, this repo)
+
+### Disk layout (`envs/laptop/archinstall.json`)
+
+```
+nvme0n1p1  ESP   2 GiB   FAT32  /boot      (Limine, kernels, initramfs, snapshot kernels)
+nvme0n1p2  LUKS2 rest    argon2id, label "cryptroot"
+  └─ btrfs (compress=zstd:1, noatime, discard=async)
+     @            /
+     @home        /home
+     @snapshots   /.snapshots
+     @home_snaps  /home/.snapshots
+     @var_log     /var/log
+     @pkg         /var/cache/pacman/pkg
+     @swap        /swap        (nodatacow, swapfile = RAM + 1 GiB, hibernate only)
+zram (zstd, ram/2, prio 100) for normal swapping
+```
+
+- archinstall sets: Limine, `linux` + `linux-lts` (LTS as a fallback boot entry), `intel-ucode`,
+  NetworkManager with the iwd backend, pipewire, and a systemd-based initramfs. It stores no credentials;
+  the disk and user passwords are typed in the TUI.
+- **Limine instead of GRUB**, the same as Omarchy. It gives bootable snapshots (`limine-snapper-sync`),
+  a themable menu, and clean Secure Boot via `sbctl` + `limine enroll-config`. GRUB's LUKS2 and Secure
+  Boot story is worse.
+
+### `envs/laptop/post-install.sh` → idempotent steps `envs/laptop/steps/NN-*.sh`
+
+It reuses `log/warn/die/require_root/require_cmd/load_host` from `lib/common.sh`. Each step can be run
+on its own: `post-install.sh [step…]`.
+
+| Step | Content |
+|---|---|
+| `10-snapper` | snapper configs `root` + `home` (timeline: home hourly/7 days, root only pre/post), `snap-pac`, `limine-snapper-sync`, `limine-mkinitcpio-hook` |
+| `20-hibernate` | swapfile on `@swap` (`btrfs filesystem mkswapfile`). `/etc/systemd/sleep.conf.d/`: `HibernateDelaySec=90min`. logind: lid → `suspend-then-hibernate`, power key → menu. Resume via the systemd initramfs (HibernateLocation EFI var, so no `resume_offset` needed). **No kernel lockdown**, because it would block hibernate. |
+| `30-boot-look` | Plymouth (theme in the palette style, LUKS prompt), mkinitcpio hooks `systemd … plymouth sd-encrypt`, `quiet splash`, Limine theme (colors/wallpaper), silent boot |
+| `35-framework` | kernel params to test: `nvme.noacpi=1`, s2idle vs `mem_sleep_default=deep` (picked after measuring battery drain), `power-profiles-daemon`, `fprintd`, `framework_tool`, iio-sensor-proxy (ambient light) |
+| `40-secureboot` (manual, BIOS in Setup Mode) | `sbctl create-keys && sbctl enroll-keys -m` (keep Microsoft keys for option ROMs), sign Limine + kernels, pacman hook, `limine enroll-config` |
+| `50-network-security` | **firewalld + NetworkManager zones**: `home` (trusted Wi-Fi: KDE Connect 1714–1764, Syncthing 22000/21027) vs `public` (default: nothing inbound). MAC randomization on foreign Wi-Fi. Tailscale with its interface in its own zone. sshd off (Tailscale SSH if needed). Mild sysctl hardening (`kptr_restrict`, `dmesg_restrict`, unprivileged BPF off, `ptrace_scope=1`). Persistent journald with a size limit. |
+| `60-session` | greetd `initial_session` = `niri-session` (autologin after LUKS). hypridle enforces lock on suspend and lid close. Autologin gives PAM no password, so gnome-keyring can't unlock itself: the keyring holds only low-value secrets and gets an empty password, which is acceptable because the disk is LUKS-encrypted (same as Omarchy). High-value secrets stay in GPG and the password manager. |
+| `70-nas` | NFSv4.1 automount over Tailscale (`x-systemd.automount, x-systemd.idle-timeout=10min, soft, timeo=50`). **No credentials**: the NAS only exports to the laptop's Tailscale IP. Mounts: `/mnt/nas/{home,photo,media,shared}`. The NAS name comes from `NAS_HOST` in the host file (MagicDNS short name). |
+| `80-phone-system` | `v4l2loopback` modprobe config (phone camera as webcam), udev rules and the adb group |
+| `90-maintenance` | `fstrim.timer`, `btrfs-scrub@-.timer` (monthly), `paccache.timer`, `reflector.timer`, `fwupd-refresh.timer`, `systemd-oomd` |
+
+It ends with `lib/bootstrap.sh laptop`.
+
+**Also in this repo:** a laptop host file (`ENV=laptop MACHINE=laptop HOST=… NAS_HOST=…`), `jq`
+validation of `archinstall.json` and `make test-laptop-vm` (QEMU + OVMF) in the Makefile, and
+`gitleaks` as a pre-commit hook and CI check, because the repo is public.
+
+## Phase 2 – The desktop (myLinuxConfig)
+
+### Package layers (`packages.yaml`)
+
+The Hyprland-only `desktop` layer is replaced by:
+
+- `wayland`: pipewire stack, xdg-desktop-portal-gnome + gtk, gnome-keyring, polkit-gnome, wl-clipboard,
+  cliphist, grim, slurp, satty, wf-recorder, brightnessctl, playerctl, wlsunset
+- `niri`: niri, xwayland-satellite, waybar, walker + elephant, swaync, swayosd, hyprlock, hypridle,
+  swaybg/awww, ghostty, impala, bluetui, wiremix, btop, fastfetch
+- `look`: adw-gtk3, qt6ct/kvantum, Papirus icons, a cursor theme, Inter + CaskaydiaCove Nerd Font
+- `phone`: kdeconnect, scrcpy, android-tools, rquickshare (AUR), v4l2loopback-dkms
+- `nas`: nfs-utils, restic, vdirsyncer, khal, khard
+- `assistant`: Claude Code (official native installer in a `run_once` script, because it auto-updates),
+  nodejs (MCP), `gh`
+
+The packages script selects these layers for `laptop`. The services script enables the user services:
+kdeconnectd, swaync, hypridle, restic timer, vdirsyncer timer, Emacs daemon, cliphist.
+
+### Theme engine ("one palette, every surface")
+
+- `~/.config/os/themes/<name>/{palette.toml, wallpapers/}`. The initial themes are the four families the
+  editor already uses: **flexoki, nord, everforest, catppuccin**, each with light and dark variants.
+- `os-theme set <name> [light|dark]` renders small **color include files** into
+  `~/.local/state/os/theme/`. The chezmoi-managed configs only *include* them, so `chezmoi diff` stays
+  clean. Targets:
+  - niri (`include`, needs niri ≥ 25.11; otherwise render the whole config), waybar `@import`, walker,
+    swaync, swayosd, hyprlock
+  - ghostty, btop, fzf/bat/starship, GTK 3/4 (`gtk.css` accent), qt6ct palette
+  - wallpaper
+  - Emacs via `emacsclient --eval '(my/theme-apply "flexoki" (quote dark))'`
+- Light/dark goes through the portal (`gsettings … color-scheme`), so Firefox, GTK and Emacs follow it.
+  **darkman** switches at sunrise and sunset, with a manual toggle in the menu.
+- **Design tokens** (fixed, theme-independent): radius 10, gaps 8/16, border 2, Inter 11/13, mono
+  CaskaydiaCove, one niri animation curve, blur and opacity only for overlays.
+
+### Interaction model (keyboard first)
+
+| Key | Function |
+|---|---|
+| `Super+Space` | walker: apps, windows, calculator, emoji, files, notes search, web, `?` = ask the agent |
+| `Super+Alt+Space` | **os-menu** (walker dmenu tree): Apps · Capture · Phone · NAS · Style · Toggle · Update · Snapshots · Setup · System · About |
+| `Super+A` | **Assistant**: floating dropdown terminal with Claude Code |
+| `Super+Return / E / B` | terminal / `emacsclient -c` / browser |
+| `Super+C` | global org-capture (small emacsclient frame, closes when done) |
+| `Super+P` / `Super+Shift+P` | phone window (scrcpy) / send a file via Quick Share or KDE Connect |
+| `Super+V` / `Super+.` | clipboard history (synced with the phone) / emoji |
+| `Print` / `Super+Print` / `Super+Shift+T` | region screenshot → satty / record screen / OCR region → clipboard |
+| `Super+N` | notification center (phone notifications included) |
+| `Super+O` / `Super+Tab` | niri overview |
+| `Super+Esc` | power menu (lock, suspend, hibernate, reboot, firmware setup) |
+| `Super+Shift+/` | keybinding cheatsheet (niri hotkey overlay) |
+
+### Info panels (waybar)
+
+- Left: named niri workspaces (`web`, `code`, `org`, `chat`, …).
+- Center: clock; the tooltip shows the calendar and the next appointments from the NAS calendar.
+- Right, in order:
+  - Org clock: the task currently clocked into.
+  - Agent status: idle / working / waiting for you.
+  - Phone: battery and unread notifications.
+  - NAS: reachable or not, and the age of the last backup (amber > 2 days, red > 7).
+  - Updates and an Arch News flag.
+  - Network, Bluetooth, audio, battery and power profile.
+
+Clicks open TUIs as floating windows (impala, bluetui, wiremix, btop), the same pattern Omarchy uses.
+
+### Quality of life
+
+- **Snapshots as undo:** `os-menu → Snapshots` lists snapper snapshots with a diff. Restore a single
+  file, or boot an older snapshot from Limine.
+- **Update ritual:** `os-update` shows the Arch News since the last update, runs `paru -Syu`
+  (snap-pac takes the snapshot), the pacnew/pacdiff check, flatpak and fwupd, then prints a short
+  report. On request the agent summarizes the news and the risks.
+- **Health:** `os-doctor` checks failed units, journal errors since boot, btrfs device stats and
+  scrub, NVMe SMART, free space, backup age and snapshot count. Waybar warns when something is wrong.
+- **Focus mode:** DND + hidden bar + org clock-in in one toggle.
+- **Project sessions:** `os-workspace <project>` opens editor, terminal and browser in a named
+  workspace.
+- Night light (wlsunset).
+- Idle sequence on battery: dim at 2.5 min, lock at 5 min, display off at 5.5 min, suspend at 15 min.
+  On AC: lock only.
+- Webapps as app windows with their own icons.
+- Battery charge limit toggle.
+- The lock screen uses fingerprint + password and the same wallpaper and palette as the bar.
+
+## Phase 3 – Editor (Emacs config)
+
+- Theme: replace the Windows registry polling with a D-Bus listener on
+  `org.freedesktop.appearance color-scheme`, and add `my/theme-apply` as the API for `os-theme`.
+- Notifications via `notifications-notify`, URLs via `browse-url`, files via `xdg-open` instead of the
+  WSL helpers.
+- pgtk Emacs with pixel-scroll interpolation, pinentry-gnome3, Emacs as a systemd user daemon,
+  org-protocol and a dedicated capture frame for `Super+C`.
+- Export the org clock to a waybar status file (`org-clock-in/out` hooks).
+- Agent in the editor: **claude-code-ide.el** (MCP bridge, so the agent sees buffers and diagnostics) or
+  **agent-shell** (ACP, agent-agnostic), plus gptel for quick inline prompts.
+- Syncthing paths stay as they are; the NAS becomes the always-on peer.
+
+## Phase 4 – Synology NAS (`envs/nas/`, runbook + compose, no secrets)
+
+- **Baseline:**
+  - DSM auto-updates for security fixes, 2FA, admin account disabled, firewall on.
+  - Tailscale as the only remote access. No port forwarding and no QuickConnect.
+  - Btrfs volumes with **immutable snapshots** (Snapshot Replication).
+  - Hyper Backup offsite (USB or cloud) for 3-2-1.
+- **Shares/NFS:** NFS rules only for the laptop's Tailscale IP, squash "map all users" to the owner.
+- **Backup:** `restic/rest-server` in Container Manager with `--append-only --private-repos`. The laptop
+  runs restic as a user timer over `/home` minus caches, plus a monthly `restic check` and a restore-test
+  reminder. Ransomware or a faulty agent can't delete backups.
+- **Syncthing hub:** the NAS is the always-on peer for the synced folders (notes, handwriting, shared
+  folders, phone camera as receive-only). The Pi 1 keeps only Tailscale and spare roles.
+- **Calendar/contacts:** Synology Calendar/Contacts (CalDAV/CardDAV). Laptop: vdirsyncer → khal/khard.
+  Phone: DAVx5.
+- **Photos:** Synology Photos on the phone for backup; the laptop uses the `/mnt/nas/photo` share.
+- **Self-hosted apps:** compose files in `envs/nas/apps/<app>/`, reachable only on the tailnet
+  (`tailscale serve` or a reverse proxy with a certificate). The first app is **ntfy**, the push channel
+  for backups, the agent and `os-doctor`. Later candidates: Vaultwarden, Paperless-ngx, Immich
+  (depending on the NAS model and RAM).
+
+## Phase 5 – Phone ("Continuity" for Android, `docs/phone.md`)
+
+| iPhone/Mac feature | Our equivalent |
+|---|---|
+| Notifications/SMS on the Mac | **KDE Connect**: notifications with replies, SMS, calls, media control, ring phone, battery |
+| Universal Clipboard | KDE Connect clipboard sync + cliphist |
+| AirDrop | **rquickshare** (Quick Share protocol, works with Samsung Quick Share) + KDE Connect share |
+| iPhone Mirroring | **scrcpy** over wireless debugging (also over Tailscale): `Super+P` opens the phone as a window; `--new-display` runs phone apps as separate windows |
+| Continuity Camera | `scrcpy --video-source=camera` → v4l2loopback webcam, plus the phone mic |
+| Instant Hotspot | NM profile for the phone hotspot with lower priority, auto-connects when no Wi-Fi is available |
+| iCloud | NAS: Syncthing, Synology Photos, DAVx5 calendar/contacts |
+| Phone as remote | KDE Connect remote input/presenter and run commands (lock, media, "ask the agent") |
+| Handoff for the agent | Claude Code Remote Control from the phone app, plus ntfy pushes for "agent needs approval" |
+
+Everything also works away from home because Tailscale runs on the phone, laptop and NAS. Samsung DeX
+and Link to Windows don't exist for Linux; this table is the honest replacement.
+
+## Phase 6 – Coding agent as "system assistant" (myLinuxConfig, `~/.claude/`)
+
+- **Knowledge:** a global `~/.claude/CLAUDE.md` (plus an `AGENTS.md` symlink so it stays
+  agent-agnostic) holds the machine map: repos and layer rules, packages only via `packages.yaml`,
+  `chezmoi diff` before `apply`, NAS/phone/backup topology and the `os-*` commands.
+- **Skills:** `add-software` (packages.yaml → diff → apply → commit), `system-update`, `diagnose`
+  (journal, coredumps, `os-doctor`), `snapshot-restore`, `nas`, `backup-status`, `phone`, `theme`,
+  `new-host`.
+- **Interfaces:** `Super+A` dropdown, the walker `?` prefix (`claude -p`), the editor, and Remote
+  Control from the phone.
+- **Proactive:** a weekly user timer runs `claude -p` with read-only permissions: `os-doctor`, Arch
+  News, backup age. It writes a report and TODOs into the org inbox, which shows up in the agenda and on
+  the phone.
+- **Guardrails:**
+  - `settings.json` allows read-only system commands (journalctl, systemctl status, snapper list,
+    pacman -Q, chezmoi diff). File edits and applies need approval.
+  - Deny reading `~/.ssh/**` and `~/.gnupg/**`, decrypting `*.asc`, and `chezmoi cat` on encrypted files.
+  - Bash runs in the Claude Code sandbox (bubblewrap).
+  - **No NOPASSWD sudo.** Root actions run in the user's own terminal and are backed by snap-pac.
+  - A PreToolUse hook blocks `dd`, `mkfs`, `wipefs`, `rm -rf /`, `cryptsetup` and `sbctl` key
+    operations.
+  - Every change goes through git, so it is reviewable and revertible.
+- **Hooks → UX:** a Notification/Stop hook updates the waybar state, sends `notify-send`, and pushes
+  via ntfy when the laptop is locked.
+
+## Phase 7 – UX integrity review
+
+A checklist on real hardware:
+
+- The same radius, gaps, palette and fonts on every surface (Plymouth → Limine → hyprlock → bar →
+  walker → swaync → GTK/Qt app → editor → terminal).
+- A theme switch reaches every surface in under 1 s with no restart.
+- Every function can be found via `os-menu` and the cheatsheet.
+- No orphaned or unthemed dialogs: polkit, file picker, pinentry.
+
+---
+
+## Implementation order
+
+1. This document, plus the `roadmap.md` update.
+2. Phase 0 (backup!) in parallel with Phases 1 and 2 **in a QEMU/OVMF VM**, including a niri session
+   with virtio-gpu.
+3. Phase 4: NAS baseline, rest-server and Syncthing hub. The backup must be ready before the laptop is
+   wiped.
+4. Install on hardware: Phase 1 → `40-secureboot` → `bootstrap.sh laptop`.
+5. Phase 3 editor, Phase 5 phone, Phase 6 assistant, Phase 7 review.
+
+## Verification
+
+- **CI/local:** `make lint`, `make test-bootstrap`, `jq` on `archinstall.json`, gitleaks. In
+  myLinuxConfig: `chezmoi execute-template` for `machine=laptop` plus rendering the packages script.
+- **VM:**
+  - archinstall with the config; LUKS asks at boot behind Plymouth.
+  - `snapper list` shows pre/post after `pacman -S`, and a snapshot boots from the Limine menu.
+  - `systemctl hibernate` resumes correctly.
+  - niri starts via greetd autologin; `os-theme set nord light` changes every surface; `chezmoi diff`
+    is empty.
+- **Hardware:**
+  - `sbctl status` reports Secure Boot enabled.
+  - Suspend drain measured over 8 h (target < 1 %/h; pick s2idle or deep). Lid →
+    suspend-then-hibernate → resume after 90 min with the LUKS prompt.
+  - Fingerprint works at the lock screen.
+  - `firewall-cmd --get-active-zones` shows `public` on foreign Wi-Fi; an outside nmap scan finds no
+    open ports.
+- **NAS/phone:**
+  - `/mnt/nas/*` mounts on access at home and over LTE tethering.
+  - `restic snapshots` is current; a delete attempt from the laptop fails (append-only); a test restore
+    works.
+  - KDE Connect notification, clipboard and file transfer work both ways. Quick Share works from the
+    phone. `Super+P` shows the phone. The phone camera works as a webcam in the browser.
+  - An appointment created on the phone shows up in waybar.
+- **Agent:**
+  - "Install package X" ends as a commit in myLinuxConfig plus an applied state.
+  - Reading `~/.ssh` is denied.
+  - The weekly report shows up in the org inbox.
+  - The hook updates the waybar status and sends an ntfy push.
+
+## Open items
+
+- NAS model, CPU architecture, RAM (container capacity, Immich yes/no) and DSM version.
+- Browser (Firefox vs Chromium/Brave) and password manager (Bitwarden/Vaultwarden on the NAS?).
+- Drop `-git` AUR packages from the mail layer where possible (stability).
