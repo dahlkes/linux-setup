@@ -94,25 +94,31 @@ Each step can be run on its own (`post-install.sh [step…]`); the runbook
   from the btrfs swapfile via the HibernateLocation EFI variable (no `resume_offset`). The LUKS volume
   is described in `/etc/crypttab.initramfs`, not on the cmdline, so archinstall's original entries
   still boot if the switch ever fails halfway.
-- **UKIs built by `limine-mkinitcpio-hook`** (AUR). The UKI embeds the cmdline, so under Secure Boot
-  an edited `limine.conf` can't change it. Kernel parameters live as one fragment per step in
-  `/etc/myos/cmdline.d/` and are rebuilt once per run.
+- **UKIs built by `limine-mkinitcpio-hook`** (AUR). Kernel parameters are limine-entry-tool drop-ins,
+  one per step (`/etc/limine-entry-tool.d/myos-<step>.conf`), rebuilt once per run. Once the managed
+  setup boots, archinstall's own Limine files (its config next to the fallback binary, the plain
+  kernels, its pacman hook) are removed, so nothing stale can be booted after a BIOS update.
+  `sd-btrfs-overlayfs` makes booted snapshots writable.
 - **Snapper on the flat layout** (`15-snapper`): root only pre/post via snap-pac, home hourly for 7
   days. Restoring goes through `limine-snapper-restore`; `snapper rollback` doesn't fit because the
   cmdline mounts `subvol=/@` explicitly.
 - **Hibernate** (`20-hibernate`): swapfile = RAM + 1 GiB at the lowest priority behind zram; lid →
   suspend-then-hibernate after 90 min. **No kernel lockdown**, because it would block hibernate.
-- **Secure Boot** (`40-secureboot`, manual): own keys plus Microsoft's (option ROMs). **No
-  `limine enroll-config`**: limine-snapper-sync rewrites `limine.conf` after every snapshot, and an
-  enrolled hash would then stop the machine from booting. The signed UKIs cover the cmdline instead.
+- **Secure Boot** (`40-secureboot`, manual): own keys plus Microsoft's (option ROMs). Limine treats
+  Secure Boot as inactive unless a config checksum is enrolled, and with sbctl + snapper the UKIs
+  carry no cmdline of their own (snapshots need theirs). So the checksum of `limine.conf` is enrolled
+  into the signed Limine binary, and limine-update / limine-snapper-sync re-enroll and re-sign after
+  every change (`ENABLE_ENROLL_LIMINE_CONFIG=yes`). The fallback binary is off: it would be replaced
+  by an unsigned copy on every update. *(An earlier version skipped the enrolment; the review of
+  2026-11-17 found that this left the cmdline unprotected.)*
 - **Network** (`50-network-security`): public zone is the default and closed (only DHCPv6); home and
-  tailnet zones allow KDE Connect + Syncthing. Stable random MACs per network, no sshd, mild sysctl
+  tailnet zones allow KDE Connect + Syncthing. A random MAC per network (iwd), no sshd, mild sysctl
   hardening, persistent journal.
 - **Session** (`60-session`): greetd autologin into niri after the LUKS prompt, tuigreet as fallback.
   Autologin gives PAM no password, so gnome-keyring can't unlock itself: the keyring holds only
   low-value secrets and gets an empty password, which is acceptable because the disk is
   LUKS-encrypted (same as Omarchy). High-value secrets stay in GPG and the password manager.
-- **NAS** (`70-nas`): NFSv4.1 automounts over Tailscale, no credentials; the NAS exports only to the
+- **NAS** (`70-nas`): NFSv4.1 automounts over Tailscale (`hard`, the shares are writable), no credentials; the NAS exports only to the
   laptop's Tailscale IP.
 
 The order on a fresh install: `post-install.sh` → `lib/bootstrap.sh laptop` (niri comes from

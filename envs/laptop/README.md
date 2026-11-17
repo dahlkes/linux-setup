@@ -59,22 +59,27 @@ envs/laptop/post-install.sh snapper hibernate`. Every step can be re-run safely.
 | Step | What it does |
 |---|---|
 | `05-base` | `en_US.UTF-8` with German formats, pacman color |
-| `10-boot` | systemd initramfs with `sd-encrypt` + Plymouth, LUKS via `/etc/crypttab.initramfs`, `limine-mkinitcpio-hook` builds UKIs and the Limine entries |
+| `10-boot` | systemd initramfs with `sd-encrypt` + Plymouth (+ `sd-btrfs-overlayfs`, so snapshots boot writable), LUKS via `/etc/crypttab.initramfs`, `limine-mkinitcpio-hook` builds UKIs and the Limine entries; archinstall's own Limine files are removed once that works |
 | `15-snapper` | snapper configs `root` (pre/post via snap-pac) and `home` (hourly, 7 days), bootable snapshots via `limine-snapper-sync` |
 | `20-hibernate` | swapfile (RAM + 1 GiB) on `@swap`, lid → suspend-then-hibernate after 90 min, power key → niri menu |
 | `30-boot-look` | silent boot behind Plymouth |
 | `35-framework` | `nvme.noacpi=1`, `mem_sleep_default` from the host file, fprintd, power profiles, sensors, `framework_tool` |
-| `40-secureboot` | *manual*: sbctl keys (with Microsoft's), sign Limine and UKIs |
-| `50-network-security` | firewalld zones (public closed; home/tailnet allow KDE Connect + Syncthing), Tailscale, stable random MACs, sysctl hardening, no sshd, persistent journal |
+| `40-secureboot` | *manual*: sbctl keys (with Microsoft's), Limine config checksum enrolled after every change, Limine and UKIs signed, unsigned fallback binary removed |
+| `50-network-security` | firewalld zones (public closed; home/tailnet allow KDE Connect + Syncthing), Tailscale, a random MAC per network (iwd), sysctl hardening, no sshd, persistent journal |
 | `60-session` | greetd: autologin into niri, tuigreet as fallback |
-| `70-nas` | NFSv4.1 automounts `/mnt/nas/<share>` over Tailscale |
+| `70-nas` | NFSv4.1 automounts `/mnt/nas/<share>` over Tailscale (`hard`: the shares are writable) |
 | `80-phone-system` | v4l2loopback ("Phone Camera" at `/dev/video10`), adb access |
 | `90-maintenance` | fstrim, monthly btrfs scrub, paccache, reflector, fwupd refresh, systemd-oomd |
 
-Conventions: files the steps write start with `Managed by myLinuxSetup`. Kernel parameters live in
-one fragment per step in `/etc/myos/cmdline.d/`; `boot_apply` joins them into `/etc/default/limine`
-and rebuilds once at the end of a run. If that rebuild fails, the previous `limine.conf` is restored
-(archinstall's original stays at `/boot/limine.conf.archinstall`).
+Conventions:
+- Files the steps write start with `Managed by myLinuxSetup`.
+- A step declares its packages in its header (`# pkgs:`, `# aur:`). `post-install.sh` installs the
+  repo packages of all selected steps in one transaction up front (one snapshot pair, one rebuild).
+- Kernel parameters are limine-entry-tool drop-ins, one per step:
+  `/etc/limine-entry-tool.d/myos-<step>.conf` with `KERNEL_CMDLINE[default]+=…`.
+- `/etc/default/limine` is written by `lib.sh` (UKIs, snapshot path, Secure Boot switches).
+  `boot_apply` rebuilds once at the end of a run. If the rebuild fails, the previous `limine.conf` is
+  restored, and before the first successful rebuild archinstall's setup (`EFI/BOOT/`) is still there.
 
 ## Testing
 
@@ -96,7 +101,9 @@ Boot the Arch ISO, then:
 ```sh
 cryptsetup open /dev/nvme0n1p2 root
 mount -o subvol=@ /dev/mapper/root /mnt && mount /dev/nvme0n1p1 /mnt/boot
-arch-chroot /mnt          # e.g. cp /boot/limine.conf.archinstall /boot/limine.conf
+arch-chroot /mnt
+limine-update             # rebuild UKIs and /boot/limine.conf from /etc/default/limine
+limine-install            # firmware boot entry lost (e.g. after a BIOS update)
 ```
 
 A broken update is usually easier: pick a snapshot in the Limine menu, boot it, then make it

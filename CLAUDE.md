@@ -29,8 +29,11 @@ The full design and roadmap are in `docs/roadmap.md`.
   `lib/common.sh`, `envs/laptop/lib.sh` and the host file loaded. Line 2 of a step is its `--list`
   description; a `# manual` line makes it run only when named. Steps must be idempotent.
 - Write files with `put` / `put_block` (they set `PUT_CHANGED`; don't pipe into them, that runs them in a
-  subshell). Kernel parameters only via `cmdline <step> …`; anything that needs an initramfs/UKI/Limine
+  subshell). Kernel parameters only via `cmdline <step> …` (a limine-entry-tool drop-in); anything that needs an initramfs/UKI/Limine
   rebuild calls `mark_boot_dirty`, and `boot_apply` runs once at the end.
+- A step declares its packages in its header (`# pkgs:` / `# aur:`) and calls `step_packages`; repo packages
+  of all selected steps are installed up front in one transaction. AUR packages that trigger a rebuild
+  (limine-mkinitcpio-hook) are installed inside their step, after the config they need exists.
 - In steps, use `if …; then …; fi` instead of `cond && action`: a false condition on a step's last line
   would fail the whole run.
 
