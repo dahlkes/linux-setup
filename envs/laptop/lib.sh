@@ -7,10 +7,21 @@ TARGET_USER=${SUDO_USER:-}
 # Set by steps that change the kernel cmdline, mkinitcpio or Limine; post-install.sh then runs
 # boot_apply once at the end instead of rebuilding the images after every step.
 BOOT_DIRTY=/run/myos-boot-dirty
-# Kernel cmdline fragments, one file per step, joined in order by boot_apply.
-CMDLINE_DIR=/etc/myos/cmdline.d
-# Top of /boot/limine.conf (timeout, look); written by 10-boot and 30-boot-look.
+# Kernel cmdline: one limine-entry-tool drop-in per step (KERNEL_CMDLINE[default]+=...).
+CMDLINE_DIR=/etc/limine-entry-tool.d
+# Top of /boot/limine.conf (timeout, look); written by 10-boot.
 LIMINE_HEADER=/etc/myos/limine-header.conf
+# Present once 40-secureboot ran: config enrolment on, unsigned fallback binary off.
+SECUREBOOT_MARK=/etc/myos/secureboot
+
+# ---- packages ---------------------------------------------------------------------------------
+# A step declares its packages in its header, so post-install.sh can install everything in one
+# transaction up front (one snap-pac snapshot pair, one initramfs rebuild instead of one per step):
+#   # pkgs: firewalld tailscale
+#   # aur: limine-snapper-sync
+
+# step_header <file> <key>: the words after "# <key>:" in FILE's header.
+step_header() { sed -n "s/^# $2: *//p" "$1" | tr '\n' ' '; }
 
 pkg() { pacman -S --needed --noconfirm "$@"; }
 
@@ -23,14 +34,30 @@ ensure_paru() {
   rm -rf "$tmp"
 }
 
-# AUR packages: built as the target user (makepkg refuses root); paru asks for sudo to install.
+# AUR packages: built as the target user (makepkg refuses root). --sudoloop keeps sudo alive, so
+# a long build (the Limine tools compile Java) doesn't stop to ask for the password again.
 aur() {
   local missing=() p
   for p in "$@"; do pacman -Qq "$p" >/dev/null 2>&1 || missing+=("$p"); done
   [ ${#missing[@]} -eq 0 ] && return
   ensure_paru
-  sudo -u "$TARGET_USER" paru -S --needed --noconfirm "${missing[@]}"
+  sudo -u "$TARGET_USER" paru -S --needed --noconfirm --sudoloop "${missing[@]}"
 }
+
+# Install the packages the current step declares (STEP_FILE is set by post-install.sh). After the
+# up-front install this finds nothing to do, so no extra pacman transaction runs.
+step_packages() {
+  local repo aurp
+  repo=$(step_header "$STEP_FILE" pkgs)
+  aurp=$(step_header "$STEP_FILE" aur)
+  # shellcheck disable=SC2086 # word lists from the header
+  if [ -n "${repo// /}" ]; then pkg $repo; fi
+  # shellcheck disable=SC2086
+  if [ -n "${aurp// /}" ]; then aur $aurp; fi
+  return 0
+}
+
+# ---- files ------------------------------------------------------------------------------------
 
 # put <path> [mode] < content
 # Writes the file only if the content differs. Sets PUT_CHANGED=1 when it wrote, else 0.
@@ -74,45 +101,94 @@ put_block() { # <file> <name> < content
 
 enable_now() { systemctl enable --now "$@"; }
 
+# ---- boot -------------------------------------------------------------------------------------
+
 mark_boot_dirty() { touch "$BOOT_DIRTY"; }
 
-# cmdline <step-name> <params...>: set this step's kernel cmdline fragment.
-cmdline() {
-  local name=$1
-  shift
-  put "$CMDLINE_DIR/$name.conf" <<<"$*" # not a pipe: put must run in this shell to set PUT_CHANGED
-  [ "$PUT_CHANGED" = 1 ] && mark_boot_dirty
+# The systemd initramfs: Plymouth draws the LUKS prompt, sd-encrypt reads /etc/crypttab.initramfs,
+# and resume from the swapfile works via the HibernateLocation EFI variable. sd-btrfs-overlayfs
+# (from the Limine tools, only once installed) puts a writable overlay over a booted read-only
+# snapshot, so a snapshot boots into a working session.
+write_mkinitcpio_hooks() {
+  local overlay=""
+  if [ -f /usr/lib/initcpio/install/sd-btrfs-overlayfs ]; then overlay=" sd-btrfs-overlayfs"; fi
+  put /etc/mkinitcpio.conf.d/10-myos.conf <<EOF
+# Managed by myLinuxSetup (envs/laptop/lib.sh). Overrides HOOKS from mkinitcpio.conf.
+HOOKS=(base systemd plymouth autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems$overlay fsck)
+EOF
+  if [ "$PUT_CHANGED" = 1 ]; then mark_boot_dirty; fi
   return 0
 }
 
-# Regenerate /etc/default/limine from the cmdline fragments, then rebuild initramfs/UKIs and the
-# Limine entries. Restores the previous limine.conf if the update fails or leaves no boot entry.
-boot_apply() {
-  local params backup=/boot/limine.conf.before-update
-  params=$(cat "$CMDLINE_DIR"/*.conf 2>/dev/null | tr '\n' ' ' | sed 's/  */ /g; s/ $//')
-  [ -n "$params" ] || die "no kernel cmdline fragments in $CMDLINE_DIR"
+# cmdline <step-name> <params...>: this step's kernel parameters, as a limine-entry-tool drop-in.
+cmdline() {
+  local name=$1
+  shift
+  # not a pipe: put must run in this shell to set PUT_CHANGED
+  put "$CMDLINE_DIR/myos-$name.conf" <<<"# Managed by myLinuxSetup (envs/laptop step $name)
+KERNEL_CMDLINE[default]+=\"$*\""
+  if [ "$PUT_CHANGED" = 1 ]; then mark_boot_dirty; fi
+  return 0
+}
+
+# Remove what archinstall's own Limine install leaves behind once the managed setup works: its
+# config next to the fallback binary (EFI/BOOT/limine.conf would win over /boot/limine.conf), the
+# plain kernels/initramfs no entry uses any more (limine-mkinitcpio-hook builds UKIs and stops
+# updating them), and its pacman hook that copies an unsigned Limine binary on every upgrade.
+remove_archinstall_boot() {
+  local f
+  for f in /boot/EFI/BOOT/limine.conf /etc/pacman.d/hooks/99-limine.hook /boot/vmlinuz-* /boot/initramfs-*.img; do
+    if [ -e "$f" ]; then
+      rm -f "$f"
+      log "removed archinstall's $f"
+    fi
+  done
+}
+
+# Write /etc/default/limine, rebuild initramfs/UKIs and the Limine entries (limine-update), then
+# clean up archinstall's leftovers. If the rebuild fails, the previous limine.conf is restored, and
+# archinstall's fallback setup is still in place, so the machine stays bootable.
+write_default_limine() {
+  local enroll=no fallback=yes
+  if [ -e "$SECUREBOOT_MARK" ]; then enroll=yes fallback=no; fi
   put /etc/default/limine <<EOF
-# Managed by myLinuxSetup (envs/laptop). Change the fragments in $CMDLINE_DIR instead.
+# Managed by myLinuxSetup (envs/laptop/lib.sh). Kernel parameters: $CMDLINE_DIR/myos-*.conf
 TARGET_OS_NAME="Arch Linux"
 ESP_PATH="/boot"
-KERNEL_CMDLINE[default]="$params"
 ENABLE_UKI=yes
-ENABLE_LIMINE_FALLBACK=yes
-FIND_BOOTLOADERS=yes
+# With Secure Boot (40-secureboot): the config checksum is enrolled into the signed Limine binary
+# after every change (limine-update, limine-snapper-sync), and the fallback binary is off, since it
+# would be replaced by an unsigned copy on every update.
+ENABLE_ENROLL_LIMINE_CONFIG=$enroll
+ENABLE_LIMINE_FALLBACK=$fallback
+FIND_BOOTLOADERS=no
 BOOT_ORDER="*, *fallback, Snapshots"
 MAX_SNAPSHOT_ENTRIES=8
+# limine-snapper-sync: our snapshots are the flat @snapshots subvolume, not nested in @.
+ROOT_SNAPSHOTS_PATH="/@snapshots"
 EOF
-  cp /boot/limine.conf "$backup"
-  [ -f /boot/limine.conf.archinstall ] || cp /boot/limine.conf /boot/limine.conf.archinstall
+}
+
+boot_apply() {
+  local backup=/boot/limine.conf.before-update
+  [ -f "$CMDLINE_DIR/myos-10-root.conf" ] || die "no root cmdline drop-in (run step 10-boot first)"
+  write_default_limine
+  rm -f "$backup"
+  if [ -f /boot/limine.conf ]; then cp /boot/limine.conf "$backup"; fi
   # Fresh header + only managed entries. Snapshot entries come back via limine-snapper-sync.
   if [ -f "$LIMINE_HEADER" ]; then cp "$LIMINE_HEADER" /boot/limine.conf; fi
   log "rebuilding initramfs, UKIs and Limine entries"
   if command -v limine-update >/dev/null 2>&1 && limine-update &&
-    grep -qE '^\s*(protocol|path|image_path):' /boot/limine.conf; then
+    grep -q "machine-id=$(cat /etc/machine-id)" /boot/limine.conf; then
     rm -f "$backup"
+    remove_archinstall_boot
     if command -v limine-snapper-sync >/dev/null 2>&1; then limine-snapper-sync || warn "limine-snapper-sync failed"; fi
   else
-    cp "$backup" /boot/limine.conf
-    die "boot update failed; restored the previous /boot/limine.conf (copy at $backup)"
+    if [ -f "$backup" ]; then
+      cp "$backup" /boot/limine.conf
+      die "boot update failed; restored the previous /boot/limine.conf"
+    fi
+    rm -f /boot/limine.conf
+    die "boot update failed; archinstall's boot setup (EFI/BOOT) is untouched and still boots"
   fi
 }

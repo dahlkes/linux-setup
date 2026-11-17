@@ -1,5 +1,6 @@
 # shellcheck shell=bash disable=SC2154
 # greetd: autologin into niri after the LUKS prompt, tuigreet as fallback
+# pkgs: greetd greetd-tuigreet
 # Sourced by post-install.sh.
 #
 # The LUKS passphrase is the login: initial_session starts niri once per boot without a password.
@@ -7,7 +8,7 @@
 # suspend and lid close. niri itself is installed by myLinuxConfig, so before the bootstrap this
 # step only writes the config and leaves greetd off.
 
-pkg greetd greetd-tuigreet
+step_packages
 
 put /etc/greetd/config.toml <<EOF
 # Managed by myLinuxSetup (envs/laptop/steps/60-session.sh)

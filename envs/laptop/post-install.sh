@@ -69,11 +69,25 @@ require_root
 [ -n "$TARGET_USER" ] || die "run via sudo from your user account (AUR builds and user groups need it)"
 rm -f "$BOOT_DIRTY"
 
+# The repo packages of all selected steps in one transaction: one snap-pac snapshot pair and one
+# initramfs rebuild instead of one per step (the DKMS module of 80-phone-system would otherwise
+# trigger a rebuild halfway through). AUR packages stay in their steps: installing
+# limine-mkinitcpio-hook builds the UKIs right away, so 10-boot installs it only after writing
+# the crypttab, the cmdline and /etc/default/limine.
+repo_pkgs=""
+for s in "${selected[@]}"; do repo_pkgs+=" $(step_header "$s" pkgs)"; done
+# shellcheck disable=SC2086 # word list from the step headers
+if [ -n "${repo_pkgs// /}" ]; then
+  log "installing packages:$repo_pkgs"
+  pkg $repo_pkgs
+fi
+
 for s in "${selected[@]}"; do
   log "step $(basename "$s" .sh)"
   # Each step runs in its own subshell, so one step's variables and traps can't leak into the next.
   (
     set -euo pipefail
+    export STEP_FILE=$s
     # shellcheck disable=SC1090
     . "$s"
   )

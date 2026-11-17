@@ -1,11 +1,12 @@
 # shellcheck shell=bash disable=SC2154
 # Silent boot behind Plymouth (themed LUKS prompt)
+# pkgs: plymouth
 # Sourced by post-install.sh.
 #
 # archinstall installed Plymouth with the bgrt theme (firmware logo + spinner). The palette-matched
 # theme and the Limine colors come with the theme engine (Phase 2) and replace this baseline.
 
-pkg plymouth
+step_packages
 
 theme=bgrt
 if [ "$(plymouth-set-default-theme)" != "$theme" ]; then

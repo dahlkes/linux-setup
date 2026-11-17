@@ -1,11 +1,12 @@
 # shellcheck shell=bash disable=SC2154
 # Phone support: v4l2loopback webcam for scrcpy, adb access
+# pkgs: v4l2loopback-dkms linux-headers linux-lts-headers android-tools android-udev
 # Sourced by post-install.sh.
 #
 # `scrcpy --video-source=camera --v4l2-sink=/dev/video10` turns the phone camera into a webcam that
 # browsers see as "Phone Camera". exclusive_caps=1 is required for Chromium-based browsers.
 
-pkg v4l2loopback-dkms linux-headers linux-lts-headers android-tools android-udev
+step_packages
 
 put /etc/modules-load.d/v4l2loopback.conf <<'EOF'
 v4l2loopback

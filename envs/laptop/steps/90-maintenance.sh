@@ -1,8 +1,9 @@
 # shellcheck shell=bash disable=SC2154
 # Timers: TRIM, btrfs scrub, pacman cache, mirrors, firmware metadata, systemd-oomd
+# pkgs: pacman-contrib reflector fwupd
 # Sourced by post-install.sh.
 
-pkg pacman-contrib reflector fwupd
+step_packages
 
 put /etc/xdg/reflector/reflector.conf <<'EOF'
 # Managed by myLinuxSetup (envs/laptop/steps/90-maintenance.sh)
