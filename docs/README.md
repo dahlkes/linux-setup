@@ -61,6 +61,11 @@ or email addresses in docs.
 - [ ] Phase 6 – coding agent as system assistant
 - [ ] Phase 7 – UX integrity review on hardware
 
+**Review (2026-11-17):** three independent reviews of all three repos found 43 issues (among them
+Secure Boot without config enrolment, a boot-switch order that could leave the laptop unbootable,
+the power key suspending instead of opening the menu, the theme not switching at sunset, and the
+capture frame losing refiles). All are fixed; `make test`, shellcheck and the 689 Emacs tests pass.
+
 **Next step:** test Phases 1–3 in the VM (`make vm ISO=…`), while Phase 0 (backup) happens on the
 laptop. Things only the VM can confirm: the `/etc/default/limine` keys and the `ROOT_SNAPSHOTS_PATH`
 setting of the AUR Limine tools, and that archinstall mounts `/home/.snapshots` after `/home`.
