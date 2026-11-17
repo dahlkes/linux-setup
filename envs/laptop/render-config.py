@@ -13,6 +13,7 @@ Run with `python3 -I`.
 import argparse
 import json
 import os
+import shlex
 import sys
 import uuid
 from pathlib import Path
@@ -136,10 +137,15 @@ def main() -> None:
     cfg["timezone"] = a.timezone
     cfg["locale_config"].update(sys_lang=a.lang, kb_layout=a.keymap)
     if a.repo_url:
-        dest = f"/home/{a.username}/projects/myLinuxSetup"
+        # archinstall aborts on a failing custom command, and it runs them before writing
+        # /etc/fstab, so a network hiccup here must not fail the install: the clone is optional.
+        user = shlex.quote(a.username)
+        projects = shlex.quote(f"/home/{a.username}/projects")
+        dest = shlex.quote(f"/home/{a.username}/projects/myLinuxSetup")
         cfg["custom_commands"] = [
-            f"install -d -o {a.username} -g {a.username} /home/{a.username}/projects && "
-            f"sudo -u {a.username} git clone {a.repo_url} {dest}"
+            f"install -d -o {user} -g {user} {projects} && "
+            f"sudo -u {user} git clone {shlex.quote(a.repo_url)} {dest} "
+            f"|| echo 'myLinuxSetup: clone failed, clone it by hand after the first boot'"
         ]
     check(cfg, a.disk_bytes)
 
