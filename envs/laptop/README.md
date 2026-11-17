@@ -1,0 +1,105 @@
+# envs/laptop – Arch on the Framework 13
+
+Layers 0–1 for the laptop: disk, LUKS, bootloader, `/etc` and system services. The design and the
+reasons behind it are in [`docs/laptop-concept.md`](../../docs/laptop-concept.md).
+
+| File | Purpose |
+|---|---|
+| `archinstall.json` | archinstall template: Limine + Plymouth, `linux` + `linux-lts`, NetworkManager/iwd, pipewire, zram. No disk, no credentials. |
+| `render-config.py` | Fills in the disk layout for the real disk and checks it against archinstall's rules. |
+| `install.sh` | Runs on the Arch ISO: picks the disk, asks for the passphrases, renders the config, runs archinstall. |
+| `post-install.sh` | Runs on the installed system: the idempotent steps in `steps/`. |
+| `lib.sh` | Helpers for the steps (`pkg`, `aur`, `put`, `put_block`, `cmdline`, `boot_apply`). |
+| `vm.sh` | QEMU/OVMF test VM (`make vm`). |
+
+## Disk layout
+
+```
+ESP   2 GiB   FAT32  /boot      Limine, UKIs, snapshot kernels
+LUKS2 rest    btrfs (compress=zstd:1, noatime)
+  @ /   @home /home   @snapshots /.snapshots   @home_snaps /home/.snapshots
+  @var_log /var/log   @pkg /var/cache/pacman/pkg   @swap /swap (hibernate swapfile)
+zram for everyday swapping
+```
+
+Why `install.sh` instead of `archinstall --config-url`: archinstall needs exact partition sizes for
+the actual disk, and it silently installs **without** encryption if the config has no LUKS password.
+The script measures the disk and passes the passphrases through a credentials file that only exists
+in the ISO's RAM and is shredded afterwards.
+
+## Install
+
+1. **Phase 0 first** (concept doc): backup on the NAS, BIOS and fingerprint firmware updated.
+2. Boot the Arch ISO (UEFI). Connect: `iwctl station wlan0 connect <SSID>`.
+3. Get the repo and run the installer:
+   ```sh
+   pacman -Sy --noconfirm git
+   git clone https://github.com/<you>/myLinuxSetup && cd myLinuxSetup
+   envs/laptop/install.sh framework13          # --disk /dev/nvme0n1 to skip the disk question
+   ```
+   archinstall opens its menu with everything preset; review and choose *Install*. The repo is
+   cloned to `~/projects/myLinuxSetup` on the new system.
+4. Reboot, enter the LUKS passphrase, log in on the TTY.
+5. Layer 1, then layer 2, then the session:
+   ```sh
+   cd ~/projects/myLinuxSetup
+   sudo envs/laptop/post-install.sh            # all automatic steps
+   GITHUB_USER=<you> lib/bootstrap.sh laptop   # myLinuxConfig: packages, niri, dotfiles
+   sudo envs/laptop/post-install.sh session    # enables autologin now that niri exists
+   sudo tailscale up --operator=$USER
+   ```
+6. Secure Boot (optional, last): erase the keys in the BIOS (Setup Mode), then
+   `sudo envs/laptop/post-install.sh secureboot`, enable Secure Boot, check `sbctl status`.
+
+## Steps
+
+`envs/laptop/post-install.sh --list` shows them. Run one or more by name: `sudo
+envs/laptop/post-install.sh snapper hibernate`. Every step can be re-run safely.
+
+| Step | What it does |
+|---|---|
+| `05-base` | `en_US.UTF-8` with German formats, pacman color |
+| `10-boot` | systemd initramfs with `sd-encrypt` + Plymouth, LUKS via `/etc/crypttab.initramfs`, `limine-mkinitcpio-hook` builds UKIs and the Limine entries |
+| `15-snapper` | snapper configs `root` (pre/post via snap-pac) and `home` (hourly, 7 days), bootable snapshots via `limine-snapper-sync` |
+| `20-hibernate` | swapfile (RAM + 1 GiB) on `@swap`, lid → suspend-then-hibernate after 90 min, power key → niri menu |
+| `30-boot-look` | silent boot behind Plymouth |
+| `35-framework` | `nvme.noacpi=1`, `mem_sleep_default` from the host file, fprintd, power profiles, sensors, `framework_tool` |
+| `40-secureboot` | *manual*: sbctl keys (with Microsoft's), sign Limine and UKIs |
+| `50-network-security` | firewalld zones (public closed; home/tailnet allow KDE Connect + Syncthing), Tailscale, stable random MACs, sysctl hardening, no sshd, persistent journal |
+| `60-session` | greetd: autologin into niri, tuigreet as fallback |
+| `70-nas` | NFSv4.1 automounts `/mnt/nas/<share>` over Tailscale |
+| `80-phone-system` | v4l2loopback ("Phone Camera" at `/dev/video10`), adb access |
+| `90-maintenance` | fstrim, monthly btrfs scrub, paccache, reflector, fwupd refresh, systemd-oomd |
+
+Conventions: files the steps write start with `Managed by myLinuxSetup`. Kernel parameters live in
+one fragment per step in `/etc/myos/cmdline.d/`; `boot_apply` joins them into `/etc/default/limine`
+and rebuilds once at the end of a run. If that rebuild fails, the previous `limine.conf` is restored
+(archinstall's original stays at `/boot/limine.conf.archinstall`).
+
+## Testing
+
+- `make test` – lint, bootstrap dry-run, archinstall template + rendering for a 512n and a 4Kn disk.
+- `make vm ISO=~/Downloads/archlinux-x86_64.iso` – boots the ISO in a UEFI VM with a 64 GiB disk.
+  The repo is shared into the VM, so local changes can be tested before they are pushed:
+  ```sh
+  mkdir /repo && mount -t 9p -o trans=virtio,version=9p2000.L repo /repo
+  cp -r /repo ~/myLinuxSetup && ~/myLinuxSetup/envs/laptop/install.sh --disk /dev/vda framework13
+  ```
+  After the install: `make vm` (no ISO) boots the disk. Check the list in the concept doc
+  (*Verification → VM*): LUKS prompt behind Plymouth, `snapper list`, snapshot entries in Limine,
+  `systemctl hibernate` resumes.
+
+## Recovery
+
+Boot the Arch ISO, then:
+
+```sh
+cryptsetup open /dev/nvme0n1p2 root
+mount -o subvol=@ /dev/mapper/root /mnt && mount /dev/nvme0n1p1 /mnt/boot
+arch-chroot /mnt          # e.g. cp /boot/limine.conf.archinstall /boot/limine.conf
+```
+
+A broken update is usually easier: pick a snapshot in the Limine menu, boot it, then make it
+permanent with `sudo limine-snapper-restore`. (`snapper rollback` does not apply here: the cmdline
+mounts `subvol=/@` explicitly instead of using the default subvolume.) Single files come back with
+`snapper -c root undochange` or by copying them out of `/.snapshots/<n>/snapshot/`.
