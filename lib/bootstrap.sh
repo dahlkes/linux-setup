@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Stage 2: hand a freshly provisioned system over to myLinuxConfig (chezmoi).
+# Self-contained on purpose (no `source`), so it also works via curl | bash:
+#   bash <(curl -fsSL https://raw.githubusercontent.com/<user>/myLinuxSetup/main/lib/bootstrap.sh) <machine>
+#
+# Usage: bootstrap.sh [--dry-run] <machine>
+#   machine: wsl | laptop | pi-kiosk | pi-server   (must match `machine` in myLinuxConfig)
+# Env:
+#   CONFIG_REPO  git URL of myLinuxConfig (default: GitHub via SSH, see below)
+#   GITHUB_USER  GitHub account that owns myLinuxConfig
+set -euo pipefail
+
+MACHINES=(wsl laptop pi-kiosk pi-server)
+GITHUB_USER=${GITHUB_USER:-CHANGE_ME}
+CONFIG_REPO=${CONFIG_REPO:-git@github.com:${GITHUB_USER}/myLinuxConfig.git}
+
+dry_run=false
+log() { printf '\033[1;34m==>\033[0m %s\n' "$*" >&2; }
+die() {
+  printf '\033[1;31merror:\033[0m %s\n' "$*" >&2
+  exit 1
+}
+run() {
+  if $dry_run; then
+    printf '[dry-run] %q' "$1" >&2
+    shift
+    printf ' %q' "$@" >&2
+    printf '\n' >&2
+  else
+    "$@"
+  fi
+}
+
+usage() {
+  echo "usage: $0 [--dry-run] <machine>   (${MACHINES[*]})" >&2
+  exit 2
+}
+
+[ "${1:-}" = "--dry-run" ] && dry_run=true && shift
+[ $# -eq 1 ] || usage
+machine=$1
+[[ " ${MACHINES[*]} " == *" $machine "* ]] || die "unknown machine '$machine' (allowed: ${MACHINES[*]})"
+[ "$(id -u)" -ne 0 ] || die "run as the target user, not root (sudo is used where needed)"
+[[ $CONFIG_REPO != *CHANGE_ME* ]] || die "set GITHUB_USER or CONFIG_REPO"
+
+# shellcheck disable=SC1091
+. /etc/os-release
+log "machine=$machine distro=$ID config=$CONFIG_REPO"
+
+case $ID in
+  arch)
+    run sudo pacman -Syu --needed --noconfirm git chezmoi gnupg openssh
+    chezmoi=chezmoi
+    ;;
+  raspbian | debian)
+    run sudo apt-get update
+    run sudo apt-get install -y git gnupg curl ca-certificates
+    # Debian's chezmoi lags behind; the official installer has armv6/armv7 builds.
+    if ! command -v chezmoi >/dev/null 2>&1; then
+      run sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"
+    fi
+    chezmoi=$(command -v chezmoi || echo "$HOME/.local/bin/chezmoi")
+    ;;
+  *) die "unsupported distro: $ID" ;;
+esac
+
+# The private config repo needs an SSH key GitHub accepts: your personal key on laptop/WSL,
+# the read-only deploy key (placed at first boot) on Pis.
+if [[ $CONFIG_REPO == git@github.com:* ]] && ! $dry_run; then
+  ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -T git@github.com 2>&1 |
+    grep -q "successfully authenticated" ||
+    die "GitHub SSH auth failed - add your key (ssh -T git@github.com) or set CONFIG_REPO"
+fi
+
+# Pis run unattended: answer chezmoi's prompts up front (texts must match home/.chezmoi.toml.tmpl).
+init_args=(--promptChoice "Machine type=$machine")
+case $machine in
+  pi-*) init_args+=(--promptBool "Set up mail=false" --promptString "Emacs repo URL=") ;;
+  *) ;;
+esac
+
+if gpg --list-secret-keys <key-id> >/dev/null 2>&1; then
+  :
+elif [[ $machine != pi-* ]]; then
+  log "warning: GPG key <key-id> missing - encrypted files will fail (gpg --import first)"
+fi
+
+run "$chezmoi" init --apply "${init_args[@]}" "$CONFIG_REPO"
+log "done - future updates: chezmoi update"
