@@ -26,8 +26,8 @@ test-laptop: ## validate archinstall.json and render it for 512n and 4Kn disks
 	./envs/laptop/post-install.sh --list --host $(LAPTOP_HOST)
 	@echo "laptop config ok"
 
-vm: ## boot the Arch ISO in a QEMU/OVMF test VM (ISO=path/to/archlinux.iso)
-	./envs/laptop/vm.sh $(if $(ISO),--iso $(ISO))
+vm: ## boot the QEMU/OVMF test VM (ISO=… to install, SECUREBOOT=1 for the Secure Boot VM; docs/vm-test.md)
+	./envs/laptop/vm.sh $(if $(ISO),--iso $(ISO)) $(if $(SECUREBOOT),--secureboot)
 
 secrets: ## scan the repo and its history for secrets (needs gitleaks)
 	gitleaks git --redact --no-banner .
