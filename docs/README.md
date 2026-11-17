@@ -5,6 +5,7 @@
 | [`roadmap.md`](roadmap.md) | The overall design: layers 0–2, repo layout, how each environment is provisioned, GitHub strategy, implementation order. |
 | [`laptop-concept.md`](laptop-concept.md) | The full design for the `laptop` environment: Arch + niri on a Framework 13 (11th Gen), including NAS, phone and coding-agent integration. |
 | [`../envs/laptop/README.md`](../envs/laptop/README.md) | Runbook for the laptop: install from the ISO, post-install steps, VM testing, recovery. |
+| [`vm-test.md`](vm-test.md) | Step-by-step VM test of Phases 1–3 with checkboxes, incl. Secure Boot and a report script. |
 | `phone.md` *(planned)* | Checklisted runbook for pairing the phone (KDE Connect, Quick Share, scrcpy, DAVx5, Tailscale). |
 | `../envs/nas/README.md` *(planned)* | Runbook for the Synology baseline and the compose files. |
 

@@ -84,11 +84,14 @@ Conventions:
 ## Testing
 
 - `make test` – lint, bootstrap dry-run, archinstall template + rendering for a 512n and a 4Kn disk.
+- The full VM test with checklists is [`docs/vm-test.md`](../../docs/vm-test.md); `vm-report.sh`
+  collects the results.
 - `make vm ISO=~/Downloads/archlinux-x86_64.iso` – boots the ISO in a UEFI VM with a 64 GiB disk.
   The repo is shared into the VM, so local changes can be tested before they are pushed:
   ```sh
   mkdir /repo && mount -t 9p -o trans=virtio,version=9p2000.L repo /repo
-  cp -r /repo ~/myLinuxSetup && ~/myLinuxSetup/envs/laptop/install.sh --disk /dev/vda framework13
+  mkdir -p ~/myLinuxSetup && tar -C /repo --exclude=./build -cf - . | tar -C ~/myLinuxSetup -xf -
+  ~/myLinuxSetup/envs/laptop/install.sh --disk /dev/vda framework13
   ```
   After the install: `make vm` (no ISO) boots the disk. Check the list in the concept doc
   (*Verification → VM*): LUKS prompt behind Plymouth, `snapper list`, snapshot entries in Limine,
