@@ -44,7 +44,12 @@ or email addresses in docs.
       rendering for 512n and 4Kn disks).
 - [ ] Phase 1 – tested in the QEMU/OVMF VM (install, LUKS prompt, snapshots in Limine, hibernate)
 - [ ] Phase 1 – installed on the Framework (sleep drain test, fingerprint, firewall scan)
-- [ ] Phase 2 – desktop in myLinuxConfig: package layers, theme engine, niri/waybar/walker configs
+- [x] Phase 2 – written in myLinuxConfig: package layers, `os-theme` (4 families × light/dark),
+      niri/waybar/walker/swaync/swayosd/hyprlock/hypridle/ghostty configs, `os-*` commands (menu,
+      capture, phone, assistant, status panels, doctor, update). Rendering and shellcheck pass.
+- [ ] Phase 2 – checked in the VM: `niri validate`, the look on every surface, theme switch
+- [ ] Phase 2 – still open: `os-workspace` (project sessions), webapps, battery-limit toggle,
+      restic/vdirsyncer timers (with Phase 4), Emacs daemon + org clock export (with Phase 3)
 - [ ] Phase 3 – editor adaptations for native Linux
 - [ ] Phase 4 – NAS runbook + compose (rest-server, Syncthing hub, ntfy)
 - [ ] Phase 5 – phone runbook

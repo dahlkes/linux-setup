@@ -141,6 +141,17 @@ The Hyprland-only `desktop` layer is replaced by:
 The packages script selects these layers for `laptop`. The services script enables the user services:
 kdeconnectd, swaync, hypridle, restic timer, vdirsyncer timer, Emacs daemon, cliphist.
 
+**As implemented** (myLinuxConfig):
+- Clipboard history comes from walker's elephant clipboard provider, so cliphist is dropped.
+- kvantum is dropped: qt6ct with a rendered palette is enough.
+- `android-tools`, `v4l2loopback` and `nfs-utils` are system packages from envs/laptop.
+- Services: waybar, swaync, hypridle, darkman and the wallpaper are systemd user units bound to
+  `graphical-session.target`. elephant, walker, swayosd, the polkit agent and kdeconnectd start from
+  niri's `spawn-at-startup`, so they get the session environment.
+- The restic and vdirsyncer timers come with Phase 4, and the Emacs daemon with Phase 3.
+- The theme engine's palette files are plain `key=#hex` lines rather than TOML, so `os-theme` stays a
+  dependency-free bash script.
+
 ### Theme engine ("one palette, every surface")
 
 - `~/.config/os/themes/<name>/{palette.toml, wallpapers/}`. The initial themes are the four families the
