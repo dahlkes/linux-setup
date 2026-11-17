@@ -1,19 +1,22 @@
 # shellcheck shell=bash disable=SC2154
 # NAS shares as NFSv4.1 automounts over Tailscale (no credentials on the laptop)
+# pkgs: nfs-utils
 # Sourced by post-install.sh.
 #
 # The NAS exports each share only to the laptop's Tailscale IP (envs/nas runbook), so nothing
-# secret lives here. Mounts happen on first access and drop after 10 idle minutes; "soft" with
-# short timeouts keeps file managers from hanging when the NAS is unreachable.
+# secret lives here. Mounts happen on first access and drop after 10 idle minutes. "hard", not
+# "soft": the shares are writable, and nfs(5) warns that soft timeouts can silently corrupt data.
+# The automount and x-systemd.mount-timeout keep an unreachable NAS from blocking the boot; an
+# access while it is gone waits until it is back.
 
 if [ -z "${NAS_HOST:-}" ]; then
   log "NAS_HOST is empty in the host file, skipping"
   return 0
 fi
 
-pkg nfs-utils
+step_packages
 
-opts="nfs4 vers=4.1,_netdev,noauto,x-systemd.automount,x-systemd.idle-timeout=10min,x-systemd.mount-timeout=15s,soft,timeo=50,retrans=2 0 0"
+opts="nfs4 vers=4.1,_netdev,noauto,x-systemd.automount,x-systemd.idle-timeout=10min,x-systemd.mount-timeout=15s,hard 0 0"
 lines=()
 for share in ${NAS_SHARES:-}; do
   install -d "/mnt/nas/$share"

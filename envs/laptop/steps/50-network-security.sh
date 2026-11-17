@@ -1,12 +1,13 @@
 # shellcheck shell=bash disable=SC2154
 # firewalld zones, Tailscale, MAC privacy, sysctl hardening, persistent journal
+# pkgs: firewalld tailscale
 # Sourced by post-install.sh.
 #
 # Zones: public (default, every new network): nothing inbound. home (trusted Wi-Fi, assigned per
 # connection): KDE Connect + Syncthing. tailnet (tailscale0): the same, so the phone also works
 # away from home. No sshd; use Tailscale SSH if remote shell access is ever needed.
 
-pkg firewalld tailscale
+step_packages
 enable_now firewalld.service tailscaled.service
 
 fw() { firewall-cmd --permanent "$@" >/dev/null; }
@@ -23,17 +24,22 @@ done
 firewall-cmd --reload >/dev/null
 log "firewall: public (default) closed; home + tailnet allow KDE Connect and Syncthing"
 
-# Random MAC while scanning, a stable per-network MAC when connected (not trackable across networks).
+# A random MAC per network that stays the same on that network (not trackable across networks).
+# Wi-Fi runs on NetworkManager's iwd backend (archinstall nm_iwd), where iwd itself picks the
+# address, so the Wi-Fi side is configured in iwd; NetworkManager covers Ethernet.
+put /etc/iwd/main.conf <<'EOF'
+# Managed by myLinuxSetup (envs/laptop/steps/50-network-security.sh)
+[General]
+AddressRandomization=network
+EOF
+if [ "$PUT_CHANGED" = 1 ]; then systemctl try-restart iwd.service; fi
 put /etc/NetworkManager/conf.d/10-myos-privacy.conf <<'EOF'
 # Managed by myLinuxSetup (envs/laptop/steps/50-network-security.sh)
-[device]
-wifi.scan-rand-mac-address=yes
-
 [connection]
-wifi.cloned-mac-address=stable
 ethernet.cloned-mac-address=stable
 EOF
 if [ "$PUT_CHANGED" = 1 ]; then systemctl reload NetworkManager; fi
+log "check after joining two networks: ip link (the Wi-Fi MAC differs per network)"
 
 put /etc/sysctl.d/90-myos-hardening.conf <<'EOF'
 # Managed by myLinuxSetup (envs/laptop/steps/50-network-security.sh)
