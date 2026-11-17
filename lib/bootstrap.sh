@@ -66,9 +66,11 @@ esac
 
 # The private config repo needs an SSH key GitHub accepts: your personal key on laptop/WSL,
 # the read-only deploy key (placed at first boot) on Pis.
+# `ssh -T git@github.com` exits 1 even when the login works (GitHub gives no shell), so the
+# message decides, not the exit code (with pipefail a pipe into grep would always fail).
 if [[ $CONFIG_REPO == git@github.com:* ]] && ! $dry_run; then
-  ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -T git@github.com 2>&1 |
-    grep -q "successfully authenticated" ||
+  ssh_out=$(ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -T git@github.com 2>&1 || true)
+  [[ $ssh_out == *"successfully authenticated"* ]] ||
     die "GitHub SSH auth failed - add your key (ssh -T git@github.com) or set CONFIG_REPO"
 fi
 
