@@ -23,7 +23,7 @@ Stage 2 on every machine is `lib/bootstrap.sh <machine>`. It installs git + chez
 `chezmoi init --apply` against myLinuxConfig with the machine type preselected:
 
 ```sh
-GITHUB_USER=<you> bash <(curl -fsSL https://raw.githubusercontent.com/<you>/myLinuxSetup/main/lib/bootstrap.sh) laptop
+GITHUB_USER=<you> GPG_KEY=<key-id> bash <(curl -fsSL https://raw.githubusercontent.com/<you>/myLinuxSetup/main/lib/bootstrap.sh) laptop
 ```
 
 ## Extending

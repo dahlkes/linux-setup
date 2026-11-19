@@ -44,7 +44,7 @@ in the ISO's RAM and is shredded afterwards.
    ```sh
    cd ~/projects/myLinuxSetup
    sudo envs/laptop/post-install.sh            # all automatic steps
-   GITHUB_USER=<you> lib/bootstrap.sh laptop   # myLinuxConfig: packages, niri, dotfiles
+   GITHUB_USER=<you> GPG_KEY=<key-id> lib/bootstrap.sh laptop # myLinuxConfig: packages, niri, dotfiles
    sudo envs/laptop/post-install.sh session    # enables autologin now that niri exists
    sudo tailscale up --operator=$USER
    ```

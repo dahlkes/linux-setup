@@ -100,6 +100,6 @@ fi
 
 log "done."
 if ! command -v chezmoi >/dev/null 2>&1; then
-  log "next, as $TARGET_USER: GITHUB_USER=<you> lib/bootstrap.sh laptop"
+  log "next, as $TARGET_USER: GITHUB_USER=<you> GPG_KEY=<key-id> lib/bootstrap.sh laptop"
   log "then: sudo envs/laptop/post-install.sh session   (autologin into niri)"
 fi

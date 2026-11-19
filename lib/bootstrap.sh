@@ -8,11 +8,14 @@
 # Env:
 #   CONFIG_REPO  git URL of myLinuxConfig (default: GitHub via SSH, see below)
 #   GITHUB_USER  GitHub account that owns myLinuxConfig
+#   GPG_KEY      ID of the GPG key that decrypts myLinuxConfig's encrypted files (optional: only
+#                used to warn early when it is missing)
 set -euo pipefail
 
 MACHINES=(wsl laptop pi-kiosk pi-server)
 GITHUB_USER=${GITHUB_USER:-CHANGE_ME}
 CONFIG_REPO=${CONFIG_REPO:-git@github.com:${GITHUB_USER}/myLinuxConfig.git}
+GPG_KEY=${GPG_KEY:-}
 
 dry_run=false
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*" >&2; }
@@ -81,10 +84,10 @@ case $machine in
   *) ;;
 esac
 
-if gpg --list-secret-keys <key-id> >/dev/null 2>&1; then
+if [[ -z $GPG_KEY || $machine == pi-* ]] || gpg --list-secret-keys "$GPG_KEY" >/dev/null 2>&1; then
   :
-elif [[ $machine != pi-* ]]; then
-  log "warning: GPG key <key-id> missing - encrypted files will fail (gpg --import first)"
+else
+  log "warning: GPG key $GPG_KEY missing - encrypted files will fail (gpg --import first)"
 fi
 
 run "$chezmoi" init --apply "${init_args[@]}" "$CONFIG_REPO"
