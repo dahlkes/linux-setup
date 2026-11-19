@@ -66,14 +66,20 @@ mkdir -p "$dir"
 accel=(-accel tcg)
 if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then accel=(-accel kvm -cpu host); fi
 
+# 3D for the guest (virgl): niri renders with OpenGL and shows nothing on a plain virtio-vga.
+# VM_GL=0 falls back to the plain card if the host's OpenGL doesn't work with QEMU.
+display=(-device virtio-vga-gl -display "gtk,gl=on")
+if [ "${VM_GL:-1}" = 0 ]; then display=(-device virtio-vga -display default); fi
+
 args=(
   "${accel[@]}" -machine "$machine" -smp "${VM_CPUS:-4}" -m "${VM_MEM:-4G}"
   "${extra[@]}"
   -drive "if=pflash,format=raw,readonly=on,file=$code"
   -drive "if=pflash,format=raw,file=$vars"
-  -drive "file=$disk,if=virtio,format=qcow2,discard=unmap"
+  -drive "file=$disk,if=none,id=hd,format=qcow2,discard=unmap"
+  -device "virtio-blk-pci,drive=hd,bootindex=1"
   -nic "user,model=virtio-net-pci"
-  -device virtio-vga -display default
+  "${display[@]}"
   -device qemu-xhci -device usb-tablet
   -virtfs "local,path=$repo,mount_tag=repo,security_model=none,readonly=on"
 )
@@ -88,7 +94,8 @@ if [ -d "$HOME/.config/emacs/.git" ]; then
 fi
 if [ -n "$iso" ]; then
   [ -f "$iso" ] || die "no such ISO: $iso"
-  args+=(-cdrom "$iso" -boot order=d)
+  # bootindex, not -boot order=d: OVMF ignores that once the installed system has a boot entry.
+  args+=(-drive "file=$iso,if=none,id=cd,media=cdrom,readonly=on" -device "ide-cd,drive=cd,bootindex=0")
 fi
 
 log "VM disk: $disk$($secureboot && echo ' (Secure Boot, Setup Mode)')"

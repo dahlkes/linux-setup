@@ -34,10 +34,11 @@ wsl$ curl -LO https://fastly.mirror.pkgbuild.com/iso/latest/archlinux-x86_64.iso
 wsl$ pacman-key -v archlinux-x86_64.iso.sig     # must say "Good signature" from an Arch release key
 ```
 
-- [ ] `pacman-key -v` reports a good signature
+- [x] `pacman-key -v` reports a good signature
 
 The VM gets 4 GiB RAM and 4 CPUs (WSL has 7 GiB). Override with `VM_MEM=6G` / `VM_CPUS=6` in front
-of `make vm` if you raised WSL's memory in `.wslconfig`.
+of `make vm` if you raised WSL's memory in `.wslconfig`. The VM has 3D graphics (virgl, needed by
+niri); if QEMU won't start because of OpenGL, use `VM_GL=0 make vm` (niri then stays black).
 
 ## B. Install from the ISO
 
@@ -61,8 +62,8 @@ passphrase and the password for `stefan` (twice each). archinstall then opens it
 everything preset: **don't change the disk layout**, choose *Install*. When it's done, answer *no*
 to the chroot question, then `poweroff`.
 
-- [ ] archinstall finished without errors
-- [ ] its summary showed: Limine, LUKS on the second partition, btrfs with 7 subvolumes, zram
+- [x] archinstall finished without errors
+- [x] its summary showed: Limine, LUKS on the second partition, btrfs with 7 subvolumes, zram
 
 ## C. Layer 1: post-install
 
@@ -70,8 +71,8 @@ to the chroot question, then `poweroff`.
 wsl$ make vm          # no ISO: boots the installed disk
 ```
 
-- [ ] Limine menu appears (archinstall's), then **Plymouth asks for the LUKS passphrase**
-- [ ] login on the text console as `stefan` works
+- [x] Limine menu appears (archinstall's), then **Plymouth asks for the LUKS passphrase**
+- [x] login on the text console as `stefan` works
 
 Bring in the repo and run all automatic steps (15–30 min; the Limine tools are AUR builds):
 
@@ -89,10 +90,10 @@ The mounts are gone after each reboot; repeat the two `mount` lines when you nee
 
 After the reboot:
 
-- [ ] Limine shows **our** menu: 3 s timeout, entries "Arch Linux" (+ LTS, fallbacks), and a
+- [x] Limine shows **our** menu: 3 s timeout, entries "Arch Linux" (+ LTS, fallbacks), and a
       *Snapshots* submenu
-- [ ] Plymouth (firmware logo + spinner) asks for the passphrase, no kernel messages
-- [ ] the system comes up and you can log in
+- [x] Plymouth (firmware logo + spinner) asks for the passphrase, no kernel messages
+- [x] the system comes up and you can log in
 
 Checks on the console:
 
@@ -105,7 +106,7 @@ vm$ sudo firewall-cmd --get-default-zone    # public
 vm$ systemctl --failed
 ```
 
-- [ ] all of the above as described, `systemctl --failed` shows 0 units
+- [x] all of the above as described, `systemctl --failed` shows 0 units
 
 **Snapshot boot** (the `sd-btrfs-overlayfs` fix):
 
@@ -150,8 +151,28 @@ its packages, so give the Emacs service a few minutes after the first login.
 
 ## E. Desktop checks
 
-Open a terminal with `Super+Return`. In QEMU, `Super` may be caught by Windows: if a key doesn't
-reach the VM, click into the window first, or use QEMU's *View → Grab Input* (Ctrl+Alt+G).
+Windows keeps `Super` (and `Alt+Space`, `Alt+Tab`, …) for itself, so in the VM **Caps Lock acts as
+`Super`**: wherever this list says `Super`, press `Caps Lock`. Set it once, from a text console
+(`Ctrl+Alt+F2`, log in), then `niri validate`:
+
+```sh
+vm$ cat > ~/.config/niri/local.kdl <<'EOF'
+input {
+    keyboard {
+        xkb {
+            layout "us"
+            variant "intl"
+            options "caps:super"
+        }
+    }
+}
+EOF
+vm$ echo LIBGL_ALWAYS_SOFTWARE=1 > ~/.config/environment.d/90-vm.conf
+vm$ sudo reboot
+```
+
+The second file is for ghostty: the VM's virgl OpenGL is older than the 4.3 it needs, so it closes
+right after opening; software rendering works. Both files are VM-only and not managed by chezmoi.
 
 **Config and services**
 

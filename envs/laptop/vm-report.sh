@@ -65,10 +65,14 @@ has() { command -v "$1" >/dev/null 2>&1; }
 
   section "desktop"
   if has niri; then run niri validate; fi
+  run ls -l /dev/dri
+  run loginctl list-sessions --no-pager
+  run journalctl -b -u greetd --no-pager -n 30
+  run journalctl --user -b -u niri --no-pager -n 80
   run sh -c 'cat ~/.local/state/os/theme/current'
   run sh -c 'ls -la ~/.local/state/os/ ~/.local/state/os/theme/'
   if has os-doctor; then run os-doctor; fi
-  if has chezmoi; then run chezmoi status; fi
+  if has chezmoi; then run chezmoi status --exclude=encrypted; fi
   run journalctl --user -b --no-pager -p warning -n 80
 } >"$out" 2>&1
 
