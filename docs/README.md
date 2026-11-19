@@ -43,12 +43,16 @@ or email addresses in docs.
 - [x] Phase 1 – written: `install.sh` + archinstall template and renderer, `post-install.sh` with 12
       steps, `hosts/framework13.env`, `make test-laptop`, `make vm`. Passes `make test` (lint, dry-run
       rendering for 512n and 4Kn disks).
-- [ ] Phase 1 – tested in the QEMU/OVMF VM (install, LUKS prompt, snapshots in Limine, hibernate)
+- [x] Phase 1 – tested in the QEMU/OVMF VM (2026-11-19, `vm-test.md`): install, LUKS prompt behind
+      Plymouth, our Limine menu, snapshot boot, Secure Boot incl. the tampered-config check.
+      Hibernate writes the image and the resume restores it, then the VM resets (no kernel message;
+      likely the nested KVM under WSL2/Hyper-V, `VM_KVM=0` would tell) → verify on the laptop.
 - [ ] Phase 1 – installed on the Framework (sleep drain test, fingerprint, firewall scan)
 - [x] Phase 2 – written in myLinuxConfig: package layers, `os-theme` (4 families × light/dark),
       niri/waybar/walker/swaync/swayosd/hyprlock/hypridle/ghostty configs, `os-*` commands (menu,
       capture, phone, assistant, status panels, doctor, update). Rendering and shellcheck pass.
-- [ ] Phase 2 – checked in the VM: `niri validate`, the look on every surface, theme switch
+- [x] Phase 2 – checked in the VM: `niri validate`, services, keys, theme switch both ways, org
+      capture, `os-doctor`. (`Print` is taken by Windows in the VM.)
 - [ ] Phase 2 – still open: `os-workspace` (project sessions), webapps, battery-limit toggle,
       restic/vdirsyncer timers (with Phase 4), Emacs daemon + org clock export (with Phase 3)
 - [x] Phase 3 – Emacs config runs in WSL and on native Linux (`my/wsl-p`): D-Bus notifications,
@@ -67,6 +71,11 @@ Secure Boot without config enrolment, a boot-switch order that could leave the l
 the power key suspending instead of opening the menu, the theme not switching at sunset, and the
 capture frame losing refiles). All are fixed; `make test`, shellcheck and the 689 Emacs tests pass.
 
-**Next step:** test Phases 1–3 in the VM (`make vm ISO=…`), while Phase 0 (backup) happens on the
-laptop. Things only the VM can confirm: the `/etc/default/limine` keys and the `ROOT_SNAPSHOTS_PATH`
-setting of the AUR Limine tools, and that archinstall mounts `/home/.snapshots` after `/home`.
+**VM test (2026-11-19)** found and fixed: `~/.local/bin` missing from the session PATH (niri-session
+imports the login shell's environment over environment.d; fish is now the login shell, and
+`~/.bash_profile` sets it too), LTS booting by default (`BOOT_ORDER`), and a Secure Boot check that
+never fired (`sbctl verify | grep -q` under pipefail). Snapshots taken before Secure Boot keep
+unsigned kernel images and don't boot with it on; the step now makes a signed snapshot right away.
+
+**Next step:** Phase 0 on the laptop (backup, firmware, BIOS), then Phase 1 on the Framework.
+Things only the hardware can confirm: hibernate/resume, sleep drain, fingerprint, Framework keys.

@@ -99,7 +99,8 @@ Conventions:
 
 ## Recovery
 
-Boot the Arch ISO, then:
+Boot the Arch ISO (with Secure Boot on, switch it off in the firmware first: the ISO isn't signed
+with our keys), then:
 
 ```sh
 cryptsetup open /dev/nvme0n1p2 root
@@ -108,6 +109,10 @@ arch-chroot /mnt
 limine-update             # rebuild UKIs and /boot/limine.conf from /etc/default/limine
 limine-install            # firmware boot entry lost (e.g. after a BIOS update)
 ```
+
+With Secure Boot, `limine-update` also enrolls the new config checksum and signs Limine again
+(`sbctl verify` checks it), so it is also the fix when Limine refuses to boot with a checksum
+mismatch (a changed `/boot/limine.conf`). Switch Secure Boot back on afterwards.
 
 A broken update is usually easier: pick a snapshot in the Limine menu, boot it, then make it
 permanent with `sudo limine-snapper-restore`. (`snapper rollback` does not apply here: the cmdline
