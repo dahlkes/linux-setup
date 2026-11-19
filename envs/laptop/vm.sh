@@ -6,11 +6,13 @@
 #   --iso         boot the Arch ISO (first run); without it the VM boots from its disk
 #   --reset       delete the VM disk and UEFI variables first
 #   --secureboot  a separate VM (own disk) with Secure Boot firmware in Setup Mode, for 40-secureboot
-# Env: VM_MEM (default 4G), VM_CPUS (default 4)
+# Env: VM_MEM (default 4G), VM_CPUS (default 4), VM_GL=0 (no 3D), VM_KVM=0 (pure emulation, slow)
 #
 # Shared read-only into the VM (9p): this repo as "repo", ../myLinuxConfig as "config" and
 # ~/.config/emacs as "emacs" (if present), so uncommitted changes can be tested and the private
 # config needs no key inside the VM. Writable: build/vm-out as "out", for envs/laptop/vm-report.sh.
+# The serial console (the kernel's console=uart) goes to build/vm-out/serial-<date>.log, one file per
+# start, so crashes before the journal is on disk (resume, early boot) can still be read.
 #   mkdir -p /mnt/repo && mount -t 9p -o trans=virtio,version=9p2000.L repo /mnt/repo
 # Needs: qemu-desktop (or qemu-full), edk2-ovmf. Uses KVM when /dev/kvm is usable.
 set -euo pipefail
@@ -64,7 +66,7 @@ mkdir -p "$dir"
 [ -f "$vars" ] || cp "$vars_template" "$vars"
 
 accel=(-accel tcg)
-if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then accel=(-accel kvm -cpu host); fi
+if [ "${VM_KVM:-1}" != 0 ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then accel=(-accel kvm -cpu host); fi
 
 # 3D for the guest (virgl): niri renders with OpenGL and shows nothing on a plain virtio-vga.
 # VM_GL=0 falls back to the plain card if the host's OpenGL doesn't work with QEMU.
@@ -89,6 +91,7 @@ if [ -d "$config/.git" ]; then
 fi
 mkdir -p "$repo/build/vm-out"
 args+=(-virtfs "local,path=$repo/build/vm-out,mount_tag=out,security_model=none")
+args+=(-serial "file:$repo/build/vm-out/serial-$(date +%Y%m%d-%H%M%S).log")
 if [ -d "$HOME/.config/emacs/.git" ]; then
   args+=(-virtfs "local,path=$HOME/.config/emacs,mount_tag=emacs,security_model=none,readonly=on")
 fi

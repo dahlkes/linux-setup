@@ -234,7 +234,14 @@ A second VM with Secure Boot firmware in Setup Mode; the first VM stays as it is
 wsl$ make vm ISO=~/Downloads/archlinux-x86_64.iso SECUREBOOT=1
 ```
 
-Repeat **B** and the first block of **C** (install, then `post-install.sh`, reboot). Then:
+Repeat **B** and the first block of **C** (install, then `post-install.sh`, reboot), but **every
+`make vm` gets `SECUREBOOT=1`**: a plain `make vm` (as written in C) boots the first VM's disk.
+
+```sh
+wsl$ make vm SECUREBOOT=1      # after the install: boots the Secure Boot VM's disk
+```
+
+Then:
 
 ```sh
 vm$ sudo envs/laptop/post-install.sh secureboot 2>&1 | tee /mnt/out/secureboot.log
