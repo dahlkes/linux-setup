@@ -135,18 +135,28 @@ def main() -> None:
     cfg["disk_config"] = disk_layout(a.disk, a.disk_bytes, a.sector_size, a.esp_gib)
     cfg["hostname"] = a.hostname
     cfg["timezone"] = a.timezone
-    cfg["locale_config"].update(sys_lang=a.lang, kb_layout=a.keymap)
+    # An empty kb_layout: for any other value archinstall boots the half-installed system in
+    # systemd-nspawn just to run `localectl set-keymap`, and that boot fails on the ISO ("Failed to
+    # connect to system scope bus via machine transport"). The console keymap is written by the
+    # custom command below instead (and kept by steps/05-base.sh); the session sets its own layout.
+    cfg["locale_config"].update(sys_lang=a.lang, kb_layout="")
+    # Custom commands run in the chroot after mkinitcpio, so the initramfs (sd-vconsole, the LUKS
+    # prompt) has to be rebuilt when the keymap is not the kernel default.
+    vconsole = f"printf 'KEYMAP=%s\\nFONT=default8x16\\n' {shlex.quote(a.keymap)} > /etc/vconsole.conf"
+    if a.keymap != "us":
+        vconsole += " && mkinitcpio -P"
+    cfg["custom_commands"] = [vconsole]
     if a.repo_url:
         # archinstall aborts on a failing custom command, and it runs them before writing
         # /etc/fstab, so a network hiccup here must not fail the install: the clone is optional.
         user = shlex.quote(a.username)
         projects = shlex.quote(f"/home/{a.username}/projects")
         dest = shlex.quote(f"/home/{a.username}/projects/myLinuxSetup")
-        cfg["custom_commands"] = [
+        cfg["custom_commands"].append(
             f"install -d -o {user} -g {user} {projects} && "
             f"sudo -u {user} git clone {shlex.quote(a.repo_url)} {dest} "
             f"|| echo 'myLinuxSetup: clone failed, clone it by hand after the first boot'"
-        ]
+        )
     check(cfg, a.disk_bytes)
 
     a.out_dir.mkdir(parents=True, exist_ok=True)

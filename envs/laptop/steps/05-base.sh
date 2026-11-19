@@ -1,5 +1,5 @@
 # shellcheck shell=bash disable=SC2154
-# Locale with German formats, pacman defaults
+# Locale with German formats, console keymap, pacman defaults
 # Sourced by post-install.sh (common.sh, lib.sh and the host file are loaded).
 
 lang=${LANG_SYSTEM:-en_US.UTF-8}
@@ -24,6 +24,14 @@ LC_MEASUREMENT=$formats
 LC_ADDRESS=$formats
 LC_TELEPHONE=$formats
 EOF
+
+# Console keymap (also used by the LUKS prompt via sd-vconsole). The install writes it too, since
+# archinstall gets an empty kb_layout (see render-config.py).
+put /etc/vconsole.conf <<EOF
+KEYMAP=${KEYMAP:-us}
+FONT=default8x16
+EOF
+if [ "$PUT_CHANGED" = 1 ]; then mark_boot_dirty; fi
 
 # Colored, readable pacman output.
 sed -i 's/^#Color$/Color/; s/^#VerbosePkgLists$/VerbosePkgLists/' /etc/pacman.conf

@@ -119,9 +119,13 @@ read_secret "LUKS passphrase" LUKS_PASSWORD
 read_secret "Password for $USERNAME" USER_PASSWORD
 export LUKS_PASSWORD USER_PASSWORD
 
-umask 077
-python3 -I "$here/render-config.py" "${render_args[@]}" \
-  --disk "$disk" --disk-bytes "$(blockdev --getsize64 "$disk")" --sector-size "$(blockdev --getss "$disk")"
+# umask only for the credentials file: archinstall must not inherit it, or /etc/passwd, /home and
+# everything else it creates on the new system end up readable by root only.
+(
+  umask 077
+  python3 -I "$here/render-config.py" "${render_args[@]}" \
+    --disk "$disk" --disk-bytes "$(blockdev --getsize64 "$disk")" --sector-size "$(blockdev --getss "$disk")"
+)
 unset LUKS_PASSWORD USER_PASSWORD
 
 args=(--config "$workdir/user_configuration.json" --creds "$workdir/user_credentials.json")
