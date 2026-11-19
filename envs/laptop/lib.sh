@@ -162,7 +162,8 @@ ENABLE_UKI=yes
 ENABLE_ENROLL_LIMINE_CONFIG=$enroll
 ENABLE_LIMINE_FALLBACK=$fallback
 FIND_BOOTLOADERS=no
-BOOT_ORDER="*, *fallback, Snapshots"
+# The normal kernel first (default), then LTS etc.; without "linux" mkinitcpio's order puts LTS first.
+BOOT_ORDER="linux, *, *fallback, Snapshots"
 MAX_SNAPSHOT_ENTRIES=8
 # limine-snapper-sync: our snapshots are the flat @snapshots subvolume, not nested in @.
 ROOT_SNAPSHOTS_PATH="/@snapshots"

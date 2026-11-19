@@ -21,7 +21,7 @@ if ! grep -q "^$swapfile " /etc/fstab; then
   printf '%s none swap defaults,pri=0 0 0\n' "$swapfile" >>/etc/fstab
   log "added $swapfile to /etc/fstab"
 fi
-if ! swapon --show=NAME --noheadings | grep -qx "$swapfile"; then swapon -p 0 "$swapfile"; fi
+if ! swapon --show=NAME --noheadings | grep -x "$swapfile" >/dev/null; then swapon -p 0 "$swapfile"; fi
 
 put /etc/systemd/sleep.conf.d/10-myos.conf <<'EOF'
 # Managed by myLinuxSetup (envs/laptop/steps/20-hibernate.sh)

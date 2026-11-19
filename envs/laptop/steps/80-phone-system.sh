@@ -15,10 +15,10 @@ put /etc/modprobe.d/v4l2loopback.conf <<'EOF'
 # Managed by myLinuxSetup (envs/laptop/steps/80-phone-system.sh)
 options v4l2loopback devices=1 video_nr=10 card_label="Phone Camera" exclusive_caps=1
 EOF
-if ! lsmod | grep -q '^v4l2loopback'; then modprobe v4l2loopback || warn "v4l2loopback not loaded (reboot after a kernel update)"; fi
+if ! lsmod | grep '^v4l2loopback' >/dev/null; then modprobe v4l2loopback || warn "v4l2loopback not loaded (reboot after a kernel update)"; fi
 
 # Older android-udev versions grant USB access via the adbusers group; newer ones via uaccess.
-if getent group adbusers >/dev/null && ! id -nG "$TARGET_USER" | tr ' ' '\n' | grep -qx adbusers; then
+if getent group adbusers >/dev/null && ! id -nG "$TARGET_USER" | tr ' ' '\n' | grep -x adbusers >/dev/null; then
   usermod -aG adbusers "$TARGET_USER"
   log "added $TARGET_USER to adbusers (log in again)"
 fi

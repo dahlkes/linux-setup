@@ -16,7 +16,7 @@ firewall-cmd --set-default-zone=public >/dev/null
 for svc in $(firewall-cmd --permanent --zone=public --list-services); do
   if [ "$svc" != dhcpv6-client ]; then fw --zone=public --remove-service="$svc"; fi
 done
-if ! firewall-cmd --permanent --get-zones | tr ' ' '\n' | grep -qx tailnet; then fw --new-zone=tailnet; fi
+if ! firewall-cmd --permanent --get-zones | tr ' ' '\n' | grep -x tailnet >/dev/null; then fw --new-zone=tailnet; fi
 fw --zone=tailnet --add-interface=tailscale0
 for zone in home tailnet; do
   for svc in kdeconnect syncthing; do fw --zone="$zone" --add-service="$svc"; done

@@ -36,6 +36,8 @@ The full design and roadmap are in `docs/roadmap.md`.
   (limine-mkinitcpio-hook) are installed inside their step, after the config they need exists.
 - In steps, use `if …; then …; fi` instead of `cond && action`: a false condition on a step's last line
   would fail the whole run.
+- Never pipe into `grep -q`: it exits at the first match, the writer dies of SIGPIPE, and with
+  `pipefail` the condition comes out false. Use `grep … >/dev/null`, or grep a variable via `<<<`.
 
 ## Architecture
 
