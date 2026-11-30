@@ -24,7 +24,11 @@ jobs:
           fetch-depth: 0 # gitleaks scans the whole history
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # As a normal user: bootstrap.sh refuses to run as root, like on a real machine.
       - name: Lint, bootstrap dry-run, laptop config
-        run: make test
+        run: |
+          useradd -m ci
+          chown -R ci "$GITHUB_WORKSPACE"
+          su ci -c "git config --global --add safe.directory '$GITHUB_WORKSPACE' && make test"
       - name: Secrets scan
         run: make secrets
