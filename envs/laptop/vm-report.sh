@@ -34,7 +34,10 @@ has() { command -v "$1" >/dev/null 2>&1; }
   run sudo find /boot -maxdepth 3 \( -name '*.efi' -o -name '*.EFI' -o -name 'limine.conf' -o -name 'vmlinuz-*' -o -name 'initramfs-*' \)
   run sudo grep -nE '^\s*(/|comment|protocol|path|image_path|cmdline|timeout|hash_mismatch)' /boot/limine.conf
   run ls /etc/pacman.d/hooks/
-  if has sbctl; then run sudo sbctl status; run sudo sbctl verify; fi
+  if has sbctl; then
+    run sudo sbctl status
+    run sudo sbctl verify
+  fi
   run sh -c 'ls /etc/myos/ 2>/dev/null'
 
   section "disk, swap, snapshots"
