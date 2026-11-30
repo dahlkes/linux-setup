@@ -32,15 +32,15 @@ or email addresses in docs.
 - [x] Repo scaffold: `lib/common.sh`, `lib/bootstrap.sh`, Makefile (`lint`, `test-bootstrap`), host files
       for both Pis
 - [x] `bootstrap.sh` dry-run passes for `wsl`, `laptop`, `pi-kiosk`, `pi-server`
-- [ ] CI (`.github/workflows/ci.yml`): `make test` (shellcheck, shfmt, archinstall.json, bootstrap
-      dry-run) + `make secrets` (gitleaks) in an `archlinux` container. Written, not yet run on GitHub.
+- [x] CI (`.github/workflows/ci.yml`): `make test` (shellcheck, shfmt, archinstall.json, bootstrap
+      dry-run) + `make secrets` (gitleaks) in an `archlinux` container, green on GitHub.
 - [ ] WSL image build + release
 - [ ] Pi flash + cloud-init roles
 
 ### Laptop feature (see `laptop-concept.md`)
 
 - [x] Concept written and approved; roadmap switched from GRUB to Limine and extended with NAS and phone
-- [ ] Phase 0 – backup of the current install, firmware updates, BIOS settings *(manual, on the laptop)*
+- [x] Phase 0 – backup of the old install to an external disk *(manual, on the laptop)*
 - [x] Phase 1 – written: `install.sh` + archinstall template and renderer, `post-install.sh` with 12
       steps, `hosts/framework13.env`, `make test-laptop`, `make vm`. Passes `make test` (lint, dry-run
       rendering for 512n and 4Kn disks).
@@ -48,7 +48,14 @@ or email addresses in docs.
       Plymouth, our Limine menu, snapshot boot, Secure Boot incl. the tampered-config check.
       Hibernate writes the image and the resume restores it, then the VM resets (no kernel message;
       likely the nested KVM under WSL2/Hyper-V, `VM_KVM=0` would tell) → verify on the laptop.
-- [ ] Phase 1 – installed on the Framework (sleep drain test, fingerprint, firewall scan)
+- [x] Phase 1 – installed on the Framework (2026-11, without NAS). Confirmed on the hardware:
+      hibernate/resume, fingerprint unlock on the lock screen (faillock no longer counts fingerprint
+      unlocks), Framework keys for sound/brightness/Print, Wi-Fi MAC random per network and stable on
+      return, nmap from the LAN finds every TCP port and the KDE Connect/Syncthing UDP ports filtered
+      in the `public` zone. 689 Emacs tests pass on the laptop.
+- [ ] Phase 1 – still open on the Framework: sleep drain overnight, remaining Framework keys, scan in
+      the `home` zone (only KDE Connect + Syncthing), Secure Boot (`post-install.sh secureboot`, BIOS
+      in Setup Mode)
 - [x] Phase 2 – written in myLinuxConfig: package layers, `os-theme` (4 families × light/dark),
       niri/waybar/walker/swaync/swayosd/hyprlock/hypridle/ghostty configs, `os-*` commands (menu,
       capture, phone, assistant, status panels, doctor, update). Rendering and shellcheck pass.
@@ -78,5 +85,5 @@ imports the login shell's environment over environment.d; fish is now the login 
 never fired (`sbctl verify | grep -q` under pipefail). Snapshots taken before Secure Boot keep
 unsigned kernel images and don't boot with it on; the step now makes a signed snapshot right away.
 
-**Next step:** Phase 0 on the laptop (backup, firmware, BIOS), then Phase 1 on the Framework.
-Things only the hardware can confirm: hibernate/resume, sleep drain, fingerprint, Framework keys.
+**Next step:** finish the open Phase 1 checks on the Framework (sleep drain, Secure Boot), then the
+open Phase 2/3 items.

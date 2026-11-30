@@ -24,6 +24,14 @@ if ! firewall-cmd --permanent --get-zones | tr ' ' '\n' | grep -x tailnet >/dev/
 fw --zone=tailnet --add-interface=tailscale0
 for zone in home tailnet; do
   for svc in kdeconnect syncthing; do fw --zone="$zone" --add-service="$svc"; done
+  # firewalld's own home zone also allows ssh and samba-client: keep only what is ours (mdns:
+  # KDE Connect discovery, dhcpv6-client: IPv6 addresses).
+  for svc in $(firewall-cmd --permanent --zone="$zone" --list-services); do
+    case $svc in
+      dhcpv6-client | mdns | kdeconnect | syncthing) ;;
+      *) fw --zone="$zone" --remove-service="$svc" ;;
+    esac
+  done
 done
 firewall-cmd --reload >/dev/null
 log "firewall: public (default) closed; home + tailnet allow KDE Connect and Syncthing"
