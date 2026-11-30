@@ -57,3 +57,10 @@ The full design and roadmap are in `docs/roadmap.md`.
   `run_onchange_before_10-packages.sh.tmpl`.
 - Software is added in myLinuxConfig `packages.yaml`, never here. Anything needing root or `/etc` belongs
   here, not in chezmoi.
+
+## Handbook
+
+The user-facing handbook (German, MkDocs) is the private repo `~/projects/myLinuxDocs`
+(`dahlkes/linux-docs`). When a step, command or behaviour changes here, update the matching chapter there
+(mostly `docs/02-vorbereitung/`, `03-installation/`, `04-system/`, `08-backup/`) and run `make build`.
+Keep private details out of this public repo; they may go in the handbook.
