@@ -16,6 +16,10 @@ firewall-cmd --set-default-zone=public >/dev/null
 for svc in $(firewall-cmd --permanent --zone=public --list-services); do
   if [ "$svc" != dhcpv6-client ]; then fw --zone=public --remove-service="$svc"; fi
 done
+# …and no open ports (e.g. KDE Connect's 1714-1764 added by hand; it belongs in home/tailnet).
+for port in $(firewall-cmd --permanent --zone=public --list-ports); do
+  fw --zone=public --remove-port="$port"
+done
 if ! firewall-cmd --permanent --get-zones | tr ' ' '\n' | grep -x tailnet >/dev/null; then fw --new-zone=tailnet; fi
 fw --zone=tailnet --add-interface=tailscale0
 for zone in home tailnet; do
