@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # Arch, because bootstrap.sh reads /etc/os-release and only accepts arch/raspbian/debian.
+    container: archlinux:base
+    steps:
+      # git before checkout: without it actions/checkout downloads a tarball (no .git), and both the
+      # Makefile's script list and gitleaks need the repository.
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed git make shellcheck shfmt python gitleaks
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks scans the whole history
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Lint, bootstrap dry-run, laptop config
+        run: make test
+      - name: Secrets scan
+        run: make secrets

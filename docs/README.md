@@ -32,7 +32,8 @@ or email addresses in docs.
 - [x] Repo scaffold: `lib/common.sh`, `lib/bootstrap.sh`, Makefile (`lint`, `test-bootstrap`), host files
       for both Pis
 - [x] `bootstrap.sh` dry-run passes for `wsl`, `laptop`, `pi-kiosk`, `pi-server`
-- [ ] CI (`.github/workflows/ci.yml`): shellcheck, shfmt, `jq`, bootstrap smoke test, gitleaks
+- [ ] CI (`.github/workflows/ci.yml`): `make test` (shellcheck, shfmt, archinstall.json, bootstrap
+      dry-run) + `make secrets` (gitleaks) in an `archlinux` container. Written, not yet run on GitHub.
 - [ ] WSL image build + release
 - [ ] Pi flash + cloud-init roles
 
