@@ -68,6 +68,7 @@ envs/laptop/post-install.sh snapper hibernate`. Every step can be re-run safely.
 | `40-secureboot` | *manual*: sbctl keys (with Microsoft's), Limine config checksum enrolled after every change, Limine and UKIs signed, unsigned fallback binary removed |
 | `50-network-security` | firewalld zones (public closed; home/tailnet allow KDE Connect + Syncthing), Tailscale, a random MAC per network (iwd), sysctl hardening, no sshd, persistent journal |
 | `60-session` | greetd: autologin into niri, tuigreet as fallback |
+| `65-printing` | CUPS (socket-activated) + hplip, Avahi browse-only (publishing off) and `mdns_minimal` for driverless network printers |
 | `70-nas` | NFSv4.1 automounts `/mnt/nas/<share>` over Tailscale (`hard`: the shares are writable) |
 | `80-phone-system` | v4l2loopback ("Phone Camera" at `/dev/video10`), adb access |
 | `90-maintenance` | fstrim, monthly btrfs scrub, paccache, reflector, fwupd refresh, systemd-oomd |

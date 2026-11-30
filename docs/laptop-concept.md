@@ -225,6 +225,30 @@ Clicks open TUIs as floating windows (impala, bluetui, wiremix, btop), the same 
 - Battery charge limit toggle.
 - The lock screen uses fingerprint + password and the same wallpaper and palette as the bar.
 
+### Applications
+
+Layers `apps-web`, `office`, `media` and `tools` in myLinuxConfig `packages.yaml`; default apps are
+set by its `run_onchange_after_25-default-apps.sh.tmpl`. Printing is step `65-printing` here.
+
+- **Browser:** Zen daily (the default, `Super+B`); Chromium as fallback for sites that break and for
+  Teams as an installed web app.
+- **Passwords:** Bitwarden desktop + browser extension + `rbw` for scripts and Emacs, against
+  Vaultwarden on the NAS.
+- **Office:** OnlyOffice for MS formats (most documents are docx/xlsx/pptx). LibreOffice for odt and
+  `soffice --headless --convert-to pdf`. Carlito/Caladea/Liberation keep docx layouts intact.
+- **PDF:** Okular reads, annotates and fills forms; PDF Arranger/qpdf for pages; img2pdf,
+  ghostscript, pandoc and ocrmypdf convert and OCR.
+- **Signing:** a visual signature is a transparent PNG placed with Xournal++ or Okular; the image
+  stays out of this public repo. Certificate signatures (PAdES) come from Okular: import the
+  certificate once with `pk12util -i cert.p12 -d sql:$HOME/.pki/nssdb`, then select that NSS
+  directory under Okular → Settings → Digital signatures. Qualified signatures are out of scope.
+- **Typesetting:** Typst (+ tinymist LSP) instead of LaTeX.
+- **Meetings:** Webex native client (screen sharing through the portal); Teams as a Chromium web app.
+- **Media/tools:** mpv, Loupe, GIMP, Inkscape; File Roller; draw.io, D2 (Mermaid on demand via
+  `npx`), Excalidraw in the browser; RustDesk for remote support.
+- **Printer:** HP via CUPS + hplip; driverless discovery through Avahi (browse-only) on home and
+  tailnet.
+
 ## Phase 3 – Editor (Emacs config)
 
 - Theme: replace the Windows registry polling with a D-Bus listener on
@@ -357,5 +381,6 @@ A checklist on real hardware:
 ## Open items
 
 - NAS model, CPU architecture, RAM (container capacity, Immich yes/no) and DSM version.
-- Browser (Firefox vs Chromium/Brave) and password manager (Bitwarden/Vaultwarden on the NAS?).
+- Vaultwarden on the NAS for the Bitwarden clients (depends on the NAS model and container
+  capacity above; until then the Bitwarden cloud).
 - Drop `-git` AUR packages from the mail layer where possible (stability).
