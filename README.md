@@ -1,7 +1,7 @@
 # myLinuxSetup
 
 Provisioning for my Linux machines: from bare metal / Windows / an empty SD card to a booted system that
-then hands over to [myLinuxConfig](https://github.com/CHANGE_ME/myLinuxConfig) (chezmoi, private) for
+then hands over to [myLinuxConfig](https://github.com/dahlkes/linux-config) (chezmoi, private) for
 packages and dotfiles. This repo is public and contains no secrets.
 
 | Environment | Host file          | OS                          | How you get it                         | Status  |
@@ -23,7 +23,7 @@ Stage 2 on every machine is `lib/bootstrap.sh <machine>`. It installs git + chez
 `chezmoi init --apply` against myLinuxConfig with the machine type preselected:
 
 ```sh
-GITHUB_USER=<you> GPG_KEY=<key-id> bash <(curl -fsSL https://raw.githubusercontent.com/<you>/myLinuxSetup/main/lib/bootstrap.sh) laptop
+GPG_KEY=<key-id> bash <(curl -fsSL https://raw.githubusercontent.com/dahlkes/linux-setup/main/lib/bootstrap.sh) laptop
 ```
 
 ## Extending

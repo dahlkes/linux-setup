@@ -60,7 +60,7 @@ creates the user and offers to run `bootstrap.sh wsl`. Install it on Windows wit
 Move `run_onchange_after_30-wsl-conf.sh.tmpl` from myLinuxConfig into the image (it is layer 1).
 
 **Laptop** (full design: `docs/laptop-concept.md`): Boot the official Arch ISO, then run
-`archinstall --config-url https://raw.githubusercontent.com/<you>/myLinuxSetup/main/envs/laptop/archinstall.json`.
+`archinstall --config-url https://raw.githubusercontent.com/dahlkes/linux-setup/main/envs/laptop/archinstall.json`.
 The config sets a 2 GiB ESP and one LUKS2 container with btrfs subvolumes
 `@ @home @snapshots @home_snaps @var_log @pkg @swap`, **Limine** (bootable snapshots via
 `limine-snapper-sync`, clean Secure Boot via `sbctl`), `linux` + `linux-lts`, zram and NetworkManager. The

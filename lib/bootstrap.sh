@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stage 2: hand a freshly provisioned system over to myLinuxConfig (chezmoi).
 # Self-contained on purpose (no `source`), so it also works via curl | bash:
-#   bash <(curl -fsSL https://raw.githubusercontent.com/<user>/myLinuxSetup/main/lib/bootstrap.sh) <machine>
+#   bash <(curl -fsSL https://raw.githubusercontent.com/dahlkes/linux-setup/main/lib/bootstrap.sh) <machine>
 #
 # Usage: bootstrap.sh [--dry-run] <machine>
 #   machine: wsl | laptop | pi-kiosk | pi-server   (must match `machine` in myLinuxConfig)
@@ -13,8 +13,8 @@
 set -euo pipefail
 
 MACHINES=(wsl laptop pi-kiosk pi-server)
-GITHUB_USER=${GITHUB_USER:-CHANGE_ME}
-CONFIG_REPO=${CONFIG_REPO:-git@github.com:${GITHUB_USER}/myLinuxConfig.git}
+GITHUB_USER=${GITHUB_USER:-dahlkes}
+CONFIG_REPO=${CONFIG_REPO:-git@github.com:${GITHUB_USER}/linux-config.git}
 GPG_KEY=${GPG_KEY:-}
 
 dry_run=false
@@ -44,7 +44,6 @@ usage() {
 machine=$1
 [[ " ${MACHINES[*]} " == *" $machine "* ]] || die "unknown machine '$machine' (allowed: ${MACHINES[*]})"
 [ "$(id -u)" -ne 0 ] || die "run as the target user, not root (sudo is used where needed)"
-[[ $CONFIG_REPO != *CHANGE_ME* ]] || die "set GITHUB_USER or CONFIG_REPO"
 
 # shellcheck disable=SC1091
 . /etc/os-release

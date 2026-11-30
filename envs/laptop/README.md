@@ -34,7 +34,7 @@ in the ISO's RAM and is shredded afterwards.
 3. Get the repo and run the installer:
    ```sh
    pacman -Sy --noconfirm git
-   git clone https://github.com/<you>/myLinuxSetup && cd myLinuxSetup
+   git clone https://github.com/dahlkes/linux-setup myLinuxSetup && cd myLinuxSetup
    envs/laptop/install.sh framework13          # --disk /dev/nvme0n1 to skip the disk question
    ```
    archinstall opens its menu with everything preset; review and choose *Install*. The repo is
@@ -44,7 +44,7 @@ in the ISO's RAM and is shredded afterwards.
    ```sh
    cd ~/projects/myLinuxSetup
    sudo envs/laptop/post-install.sh            # all automatic steps
-   GITHUB_USER=<you> GPG_KEY=<key-id> lib/bootstrap.sh laptop # myLinuxConfig: packages, niri, dotfiles
+   GPG_KEY=<key-id> lib/bootstrap.sh laptop # myLinuxConfig: packages, niri, dotfiles
    sudo envs/laptop/post-install.sh session    # enables autologin now that niri exists
    sudo tailscale up --operator=$USER
    ```
