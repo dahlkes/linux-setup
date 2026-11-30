@@ -8,8 +8,8 @@
 step_packages
 
 # nvme.noacpi=1 lowers idle drain with several SSDs on this generation. MEM_SLEEP comes from the
-# host file: deep (S3) vs s2idle, decided by measuring overnight drain (target < 1 %/h).
-cmdline 35-framework "nvme.noacpi=1 mem_sleep_default=${MEM_SLEEP:-deep}"
+# host file: s2idle by default; deep (S3) hung on suspend entry on this generation (BIOS 3.10).
+cmdline 35-framework "nvme.noacpi=1 mem_sleep_default=${MEM_SLEEP:-s2idle}"
 
 enable_now power-profiles-daemon.service
 

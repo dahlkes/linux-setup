@@ -280,6 +280,6 @@ wrong (a photo of the screen is fine for boot-time problems).
 
 ## Not testable in the VM
 
-Fingerprint, battery drain (`mem_sleep_default=deep`), the Framework keys and sensors, Wi-Fi MAC
+Fingerprint, battery drain (`mem_sleep_default=s2idle`), the Framework keys and sensors, Wi-Fi MAC
 randomization (the VM has wired networking), KDE Connect, the NAS mounts. Those are checked on the
 laptop itself (concept doc, *Verification → Hardware*).
