@@ -46,8 +46,8 @@ These are the review criteria for every phase.
 
 ## Phase 0 – Preparation (on the current install)
 
-1. **Back up the current laptop to the NAS before anything is wiped:** `/home`, `~/.ssh`, `~/.gnupg`,
-   and an offline export of the GPG key.
+1. **Back up the current laptop before anything is wiped:** `/home`, `~/.ssh`, `~/.gnupg`, and an
+   offline export of the GPG key. The NAS is not set up yet, so this goes to an external disk.
 2. Update the firmware with `fwupdmgr`: the latest 11th-Gen BIOS (3.x) and the **Goodix fingerprint
    firmware**. 11th Gen needs this update before fprintd works.
 3. In the BIOS: set a supervisor password and a battery charge limit (80%). Put Secure Boot into
@@ -318,9 +318,10 @@ A checklist on real hardware:
 1. This document, plus the `roadmap.md` update.
 2. Phase 0 (backup!) in parallel with Phases 1 and 2 **in a QEMU/OVMF VM**, including a niri session
    with virtio-gpu.
-3. Phase 4: NAS baseline, rest-server and Syncthing hub. The backup must be ready before the laptop is
-   wiped.
-4. Install on hardware: Phase 1 → `40-secureboot` → `bootstrap.sh laptop`.
+3. Install on hardware: Phase 1 → `40-secureboot` → `bootstrap.sh laptop`. Without the NAS:
+   `NAS_HOST` stays empty, `70-nas` skips itself, the bar and menu hide the NAS, and Phase 0's backup
+   is on an external disk.
+4. Phase 4: NAS baseline, rest-server and Syncthing hub; then set `NAS_HOST` and rerun `70-nas`.
 5. Phase 3 editor, Phase 5 phone, Phase 6 assistant, Phase 7 review.
 
 ## Verification

@@ -29,7 +29,8 @@ in the ISO's RAM and is shredded afterwards.
 
 ## Install
 
-1. **Phase 0 first** (concept doc): backup on the NAS, BIOS and fingerprint firmware updated.
+1. **Phase 0 first** (concept doc): backup on an external disk (no NAS yet), BIOS and fingerprint
+   firmware updated.
 2. Boot the Arch ISO (UEFI). Connect: `iwctl station wlan0 connect <SSID>`.
 3. Get the repo and run the installer:
    ```sh
