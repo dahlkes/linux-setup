@@ -39,55 +39,62 @@ usage() {
   exit 2
 }
 
-[ "${1:-}" = "--dry-run" ] && dry_run=true && shift
-[ $# -eq 1 ] || usage
-machine=$1
-[[ " ${MACHINES[*]} " == *" $machine "* ]] || die "unknown machine '$machine' (allowed: ${MACHINES[*]})"
-[ "$(id -u)" -ne 0 ] || die "run as the target user, not root (sudo is used where needed)"
+# Everything runs from main, called on the last line: with `bash <(curl …)` a download cut off
+# halfway only defines part of a function and runs nothing, instead of running half the script.
+main() {
+  [ "${1:-}" = "--dry-run" ] && dry_run=true && shift
+  [ $# -eq 1 ] || usage
+  machine=$1
+  [[ " ${MACHINES[*]} " == *" $machine "* ]] || die "unknown machine '$machine' (allowed: ${MACHINES[*]})"
+  [ "$(id -u)" -ne 0 ] || die "run as the target user, not root (sudo is used where needed)"
 
-# shellcheck disable=SC1091
-. /etc/os-release
-log "machine=$machine distro=$ID config=$CONFIG_REPO"
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  log "machine=$machine distro=$ID config=$CONFIG_REPO"
 
-case $ID in
-  arch)
-    run sudo pacman -Syu --needed --noconfirm git chezmoi gnupg openssh
-    chezmoi=chezmoi
-    ;;
-  raspbian | debian)
-    run sudo apt-get update
-    run sudo apt-get install -y git gnupg curl ca-certificates
-    # Debian's chezmoi lags behind; the official installer has armv6/armv7 builds.
-    if ! command -v chezmoi >/dev/null 2>&1; then
-      run sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"
-    fi
-    chezmoi=$(command -v chezmoi || echo "$HOME/.local/bin/chezmoi")
-    ;;
-  *) die "unsupported distro: $ID" ;;
-esac
+  case $ID in
+    arch)
+      run sudo pacman -Syu --needed --noconfirm git chezmoi gnupg openssh
+      chezmoi=chezmoi
+      ;;
+    raspbian | debian)
+      run sudo apt-get update
+      run sudo apt-get install -y git gnupg curl ca-certificates
+      # Debian's chezmoi lags behind; the official installer has armv6/armv7 builds.
+      if ! command -v chezmoi >/dev/null 2>&1; then
+        installer=$(curl -fsLS get.chezmoi.io) || die "could not download the chezmoi installer"
+        run sh -c "$installer" -- -b "$HOME/.local/bin"
+      fi
+      chezmoi=$(command -v chezmoi || echo "$HOME/.local/bin/chezmoi")
+      ;;
+    *) die "unsupported distro: $ID" ;;
+  esac
 
-# The private config repo needs an SSH key GitHub accepts: your personal key on laptop/WSL,
-# the read-only deploy key (placed at first boot) on Pis.
-# `ssh -T git@github.com` exits 1 even when the login works (GitHub gives no shell), so the
-# message decides, not the exit code (with pipefail a pipe into grep would always fail).
-if [[ $CONFIG_REPO == git@github.com:* ]] && ! $dry_run; then
-  ssh_out=$(ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -T git@github.com 2>&1 || true)
-  [[ $ssh_out == *"successfully authenticated"* ]] ||
-    die "GitHub SSH auth failed - add your key (ssh -T git@github.com) or set CONFIG_REPO"
-fi
+  # The private config repo needs an SSH key GitHub accepts: your personal key on laptop/WSL,
+  # the read-only deploy key (placed at first boot) on Pis.
+  # `ssh -T git@github.com` exits 1 even when the login works (GitHub gives no shell), so the
+  # message decides, not the exit code (with pipefail a pipe into grep would always fail).
+  if [[ $CONFIG_REPO == git@github.com:* ]] && ! $dry_run; then
+    ssh_out=$(ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -T git@github.com 2>&1 || true)
+    [[ $ssh_out == *"successfully authenticated"* ]] ||
+      die "GitHub SSH auth failed - add your key (ssh -T git@github.com) or set CONFIG_REPO"
+  fi
 
-# Pis run unattended: answer chezmoi's prompts up front (texts must match home/.chezmoi.toml.tmpl).
-init_args=(--promptChoice "Machine type=$machine")
-case $machine in
-  pi-*) init_args+=(--promptBool "Set up mail=false" --promptString "Emacs repo URL=") ;;
-  *) ;;
-esac
+  # Pis run unattended: answer chezmoi's prompts up front (texts must match home/.chezmoi.toml.tmpl).
+  init_args=(--promptChoice "Machine type=$machine")
+  case $machine in
+    pi-*) init_args+=(--promptBool "Set up mail=false" --promptString "Emacs repo URL=") ;;
+    *) ;;
+  esac
 
-if [[ -z $GPG_KEY || $machine == pi-* ]] || gpg --list-secret-keys "$GPG_KEY" >/dev/null 2>&1; then
-  :
-else
-  log "warning: GPG key $GPG_KEY missing - encrypted files will fail (gpg --import first)"
-fi
+  if [[ -z $GPG_KEY || $machine == pi-* ]] || gpg --list-secret-keys "$GPG_KEY" >/dev/null 2>&1; then
+    :
+  else
+    log "warning: GPG key $GPG_KEY missing - encrypted files will fail (gpg --import first)"
+  fi
 
-run "$chezmoi" init --apply "${init_args[@]}" "$CONFIG_REPO"
-log "done - future updates: chezmoi update"
+  run "$chezmoi" init --apply "${init_args[@]}" "$CONFIG_REPO"
+  log "done - future updates: chezmoi update"
+}
+
+main "$@"
