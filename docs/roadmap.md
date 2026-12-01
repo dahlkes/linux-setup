@@ -48,7 +48,7 @@ hosts/<name>.env       # per-machine vars: ENV, MACHINE, HOSTNAME, USER, KIOSK_U
 .github/workflows/ci.yml
 ```
 
-`hosts/*.env` holds the concrete machines (e.g. `hosts/pi2b-kitchen.env` → `ENV=pi ROLE=kiosk`). `envs/` holds
+`hosts/*.env` holds the concrete machines (e.g. `hosts/pi2b-kiosk.env` → `ENV=pi ROLE=kiosk`). `envs/` holds
 the reusable recipes. Adding a machine means adding one `.env` file.
 
 ## Per-environment workflow
@@ -77,7 +77,7 @@ Syncthing hub and ntfy. No secrets in the repo.
 **Phone**: a manual, checklisted runbook `docs/phone.md` (KDE Connect, Quick Share, scrcpy, DAVx5,
 Tailscale).
 
-**Raspberry Pi**: `make pi HOST=pi2b-kitchen DEV=/dev/sdX` (from WSL via usbipd or on the laptop) does this:
+**Raspberry Pi**: `make pi HOST=pi2b-kiosk DEV=/dev/sdX` (from WSL via usbipd or on the laptop) does this:
 1. downloads and verifies the pinned official RPi OS Lite armhf image (cached in `build/`)
 2. writes it to the SD card
 3. renders `user-data` (cloud-init on Trixie-based RPi OS: hostname, user, SSH pubkey, Wi-Fi, locale) into

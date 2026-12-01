@@ -60,7 +60,7 @@ These are the review criteria for every phase.
 
 ```
 nvme0n1p1  ESP   2 GiB   FAT32  /boot      (Limine, kernels, initramfs, snapshot kernels)
-nvme0n1p2  LUKS2 rest    argon2id, label "cryptroot"
+nvme0n1p2  LUKS2 rest    argon2id (cryptsetup default), opened as "root"
   └─ btrfs (compress=zstd:1, noatime, discard=async)
      @            /
      @home        /home
@@ -125,8 +125,8 @@ The order on a fresh install: `post-install.sh` → `lib/bootstrap.sh laptop` (n
 myLinuxConfig) → `post-install.sh session framework` (autologin, hyprlock PAM) → optionally `post-install.sh secureboot`.
 
 **Also in this repo:** the host file `hosts/framework13.env`, `make test-laptop`, and `make vm`
-(QEMU + OVMF, repo shared into the VM). Still open: `gitleaks` as a pre-commit hook and CI check
-(`make secrets` exists for local scans).
+(QEMU + OVMF, repo shared into the VM). `make secrets` (gitleaks) runs in CI; still open: a pre-commit hook
+for local scans before pushing.
 
 ## Phase 2 – The desktop (myLinuxConfig)
 
