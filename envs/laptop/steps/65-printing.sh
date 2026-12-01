@@ -13,6 +13,10 @@ step_packages
 # Avahi only browses: the laptop announces neither its name nor services on any network.
 if ! grep -x 'disable-publishing=yes' /etc/avahi/avahi-daemon.conf >/dev/null; then
   sed -i 's/^#\?disable-publishing=.*/disable-publishing=yes/' /etc/avahi/avahi-daemon.conf
+  # No such line at all (changed upstream default file): add it to [publish].
+  if ! grep -x 'disable-publishing=yes' /etc/avahi/avahi-daemon.conf >/dev/null; then
+    sed -i '/^\[publish\]/a disable-publishing=yes' /etc/avahi/avahi-daemon.conf
+  fi
   log "avahi: publishing disabled"
   systemctl try-restart avahi-daemon.service
 fi

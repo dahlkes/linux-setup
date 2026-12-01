@@ -10,13 +10,20 @@
 # access while it is gone waits until it is back.
 
 if [ -z "${NAS_HOST:-}" ]; then
+  # Mounts from an earlier NAS_HOST go away too (the block stays as an empty marker).
+  if grep -x '# BEGIN myos nas' /etc/fstab >/dev/null; then
+    put_block /etc/fstab nas <<<"# no NAS_HOST in hosts/$HOST.env"
+    if [ "$PUT_CHANGED" = 1 ]; then systemctl daemon-reload; fi
+  fi
   log "NAS_HOST is empty in the host file, skipping"
   return 0
 fi
 
 step_packages
 
-opts="nfs4 vers=4.1,_netdev,noauto,x-systemd.automount,x-systemd.idle-timeout=10min,x-systemd.mount-timeout=15s,hard 0 0"
+# x-systemd.after=tailscaled: at shutdown the shares are unmounted before Tailscale stops, so a hard
+# mount can't hang the shutdown waiting for a NAS that is no longer reachable.
+opts="nfs4 vers=4.1,_netdev,noauto,x-systemd.automount,x-systemd.idle-timeout=10min,x-systemd.mount-timeout=15s,x-systemd.after=tailscaled.service,hard 0 0"
 lines=()
 for share in ${NAS_SHARES:-}; do
   install -d "/mnt/nas/$share"

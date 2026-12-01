@@ -67,8 +67,11 @@ pick_disk() {
 read_secret() { # <prompt> <var>
   local a b
   while :; do
-    read -rsp "$1: " a && echo >&2
-    read -rsp "$1 (again): " b && echo >&2
+    # End of input (Ctrl-D, closed stdin) would otherwise loop here forever.
+    read -rsp "$1: " a || die "no input"
+    echo >&2
+    read -rsp "$1 (again): " b || die "no input"
+    echo >&2
     [ "$a" = "$b" ] || {
       warn "entries differ, try again"
       continue
