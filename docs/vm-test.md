@@ -139,7 +139,7 @@ vm$ sudo pacman -S --needed git chezmoi
 vm$ chezmoi init --promptChoice "Machine type=laptop" --promptBool "Set up mail=false" \
       --promptString "Emacs repo URL=file:///mnt/emacs" file:///mnt/config
 vm$ chezmoi apply --keep-going --exclude=encrypted 2>&1 | tee /mnt/out/chezmoi.log
-vm$ sudo ~/projects/myLinuxSetup/envs/laptop/post-install.sh session
+vm$ sudo ~/projects/myLinuxSetup/envs/laptop/post-install.sh session framework
 vm$ sudo reboot
 ```
 

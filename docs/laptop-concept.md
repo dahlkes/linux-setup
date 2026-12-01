@@ -122,7 +122,7 @@ Each step can be run on its own (`post-install.sh [step…]`); the runbook
   laptop's Tailscale IP.
 
 The order on a fresh install: `post-install.sh` → `lib/bootstrap.sh laptop` (niri comes from
-myLinuxConfig) → `post-install.sh session` → optionally `post-install.sh secureboot`.
+myLinuxConfig) → `post-install.sh session framework` (autologin, hyprlock PAM) → optionally `post-install.sh secureboot`.
 
 **Also in this repo:** the host file `hosts/framework13.env`, `make test-laptop`, and `make vm`
 (QEMU + OVMF, repo shared into the VM). Still open: `gitleaks` as a pre-commit hook and CI check

@@ -99,5 +99,5 @@ if [ -e "$BOOT_DIRTY" ]; then boot_apply; fi
 log "done."
 if ! command -v chezmoi >/dev/null 2>&1; then
   log "next, as $TARGET_USER: GPG_KEY=<key-id> lib/bootstrap.sh laptop"
-  log "then: sudo envs/laptop/post-install.sh session   (autologin into niri)"
+  log "then: sudo envs/laptop/post-install.sh session framework   (autologin into niri, hyprlock PAM)"
 fi

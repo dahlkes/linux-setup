@@ -46,7 +46,7 @@ in the ISO's RAM and is shredded afterwards.
    cd ~/projects/myLinuxSetup
    sudo envs/laptop/post-install.sh            # all automatic steps
    GPG_KEY=<key-id> lib/bootstrap.sh laptop # myLinuxConfig: packages, niri, dotfiles
-   sudo envs/laptop/post-install.sh session    # enables autologin now that niri exists
+   sudo envs/laptop/post-install.sh session framework  # autologin into niri, hyprlock PAM
    sudo tailscale up --operator=$USER
    ```
 6. Secure Boot (optional, last): erase the keys in the BIOS (Setup Mode), then
