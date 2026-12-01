@@ -62,7 +62,7 @@ envs/laptop/post-install.sh snapper hibernate`. Every step can be re-run safely.
 | `05-base` | `en_US.UTF-8` with German formats, pacman color |
 | `10-boot` | systemd initramfs with `sd-encrypt` + Plymouth (+ `sd-btrfs-overlayfs`, so snapshots boot writable), LUKS via `/etc/crypttab.initramfs`, `limine-mkinitcpio-hook` builds UKIs and the Limine entries; archinstall's own Limine files are removed once that works |
 | `15-snapper` | snapper configs `root` (pre/post via snap-pac) and `home` (hourly, 7 days), bootable snapshots via `limine-snapper-sync` |
-| `20-hibernate` | swapfile (RAM + 1 GiB) on `@swap`, lid → suspend-then-hibernate after 90 min, power key → niri menu |
+| `20-hibernate` | swapfile (RAM + 1 GiB) on `@swap`, lid (battery and AC) → suspend-then-hibernate after 90 min, hibernate at 4 % battery (UPower), power key → niri menu |
 | `30-boot-look` | silent boot behind Plymouth |
 | `35-framework` | `nvme.noacpi=1`, `mem_sleep_default` from the host file, fprintd, power profiles, sensors, `framework_tool` |
 | `40-secureboot` | *manual*: sbctl keys (with Microsoft's), Limine config checksum enrolled after every change, Limine and UKIs signed, unsigned fallback binary removed |
