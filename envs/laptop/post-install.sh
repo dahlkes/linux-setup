@@ -67,7 +67,7 @@ fi
 require_root
 [ "$(distro_id)" = arch ] || die "the laptop env expects Arch Linux"
 [ -n "$TARGET_USER" ] || die "run via sudo from your user account (AUR builds and user groups need it)"
-rm -f "$BOOT_DIRTY"
+if [ -e "$BOOT_DIRTY" ]; then log "a previous run did not finish its boot update; it runs at the end"; fi
 
 # The repo packages of all selected steps in one transaction: one snap-pac snapshot pair and one
 # initramfs rebuild instead of one per step (the DKMS module of 80-phone-system would otherwise
@@ -93,10 +93,8 @@ for s in "${selected[@]}"; do
   )
 done
 
-if [ -e "$BOOT_DIRTY" ]; then
-  boot_apply
-  rm -f "$BOOT_DIRTY"
-fi
+# boot_apply clears the flag only when the rebuild succeeded.
+if [ -e "$BOOT_DIRTY" ]; then boot_apply; fi
 
 log "done."
 if ! command -v chezmoi >/dev/null 2>&1; then

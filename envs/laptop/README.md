@@ -80,8 +80,10 @@ Conventions:
 - Kernel parameters are limine-entry-tool drop-ins, one per step:
   `/etc/limine-entry-tool.d/myos-<step>.conf` with `KERNEL_CMDLINE[default]+=…`.
 - `/etc/default/limine` is written by `lib.sh` (UKIs, snapshot path, Secure Boot switches).
-  `boot_apply` rebuilds once at the end of a run. If the rebuild fails, the previous `limine.conf` is
-  restored, and before the first successful rebuild archinstall's setup (`EFI/BOOT/`) is still there.
+  `boot_apply` rebuilds once at the end of a run. If the rebuild fails or is interrupted (Ctrl-C), the
+  previous `limine.conf` is restored (and enrolled again with Secure Boot), and before the first
+  successful rebuild archinstall's setup (`EFI/BOOT/`) is still there. The "rebuild needed" flag
+  (`/var/lib/myos/boot-dirty`) survives a failed run, so the next run still rebuilds.
 
 ## Testing
 
@@ -111,6 +113,10 @@ arch-chroot /mnt
 limine-update             # rebuild UKIs and /boot/limine.conf from /etc/default/limine
 limine-install            # firmware boot entry lost (e.g. after a BIOS update)
 ```
+
+If the power went out during `boot_apply`, `/boot/limine.conf` may hold only the header (no
+entries). The previous one is in `/boot/limine.conf.before-update`; `limine-update` above rebuilds it
+anyway.
 
 With Secure Boot, `limine-update` also enrolls the new config checksum and signs Limine again
 (`sbctl verify` checks it), so it is also the fix when Limine refuses to boot with a checksum

@@ -5,14 +5,19 @@
 TARGET_USER=${SUDO_USER:-}
 [ "$TARGET_USER" = root ] && TARGET_USER=
 # Set by steps that change the kernel cmdline, mkinitcpio or Limine; post-install.sh then runs
-# boot_apply once at the end instead of rebuilding the images after every step.
-BOOT_DIRTY=/run/myos-boot-dirty
+# boot_apply once at the end instead of rebuilding the images after every step. It lives on disk
+# and only a successful boot_apply clears it: if a later step fails, the next run (where put finds
+# nothing to change) still rebuilds.
+BOOT_DIRTY=/var/lib/myos/boot-dirty
 # Kernel cmdline: one limine-entry-tool drop-in per step (KERNEL_CMDLINE[default]+=...).
 CMDLINE_DIR=/etc/limine-entry-tool.d
 # Top of /boot/limine.conf (timeout, look); written by 10-boot.
 LIMINE_HEADER=/etc/myos/limine-header.conf
 # Present once 40-secureboot ran: config enrolment on, unsigned fallback binary off.
 SECUREBOOT_MARK=/etc/myos/secureboot
+# Present once 40-secureboot enrolled our keys into the firmware (sbctl enroll-keys).
+# shellcheck disable=SC2034 # used by steps/40-secureboot.sh
+SECUREBOOT_KEYS_MARK=/var/lib/myos/secureboot-keys-enrolled
 
 # ---- packages ---------------------------------------------------------------------------------
 # A step declares its packages in its header, so post-install.sh can install everything in one
@@ -91,19 +96,29 @@ put_block() { # <file> <name> < content
   printf '%s\n%s\n%s\n' "# BEGIN myos $name" "$block" "# END myos $name" >>"$tmp"
   if [ -f "$file" ] && cmp -s "$tmp" "$file"; then
     PUT_CHANGED=0
+    rm -f "$tmp"
   else
-    cat "$tmp" >"$file"
+    # Atomic: a crash while writing must not leave a half /etc/fstab. The temp file sits next to
+    # the target (same file system, so mv is a rename) and takes over its mode and owner.
+    local new
+    new=$(mktemp "$file.XXXXXX")
+    cat "$tmp" >"$new"
+    if [ -f "$file" ]; then chmod --reference="$file" "$new" && chown --reference="$file" "$new"; else chmod 644 "$new"; fi
+    mv -f "$new" "$file"
     PUT_CHANGED=1
     log "updated block '$name' in $file"
+    rm -f "$tmp"
   fi
-  rm -f "$tmp"
 }
 
 enable_now() { systemctl enable --now "$@"; }
 
 # ---- boot -------------------------------------------------------------------------------------
 
-mark_boot_dirty() { touch "$BOOT_DIRTY"; }
+mark_boot_dirty() {
+  install -d "$(dirname "$BOOT_DIRTY")"
+  touch "$BOOT_DIRTY"
+}
 
 # The systemd initramfs: Plymouth draws the LUKS prompt, sd-encrypt reads /etc/crypttab.initramfs,
 # and resume from the swapfile works via the HibernateLocation EFI variable. sd-btrfs-overlayfs
@@ -170,26 +185,50 @@ ROOT_SNAPSHOTS_PATH="/@snapshots"
 EOF
 }
 
+# Put the saved limine.conf back (or remove the header-only one if there was none). With Secure
+# Boot, limine-update may already have enrolled the new config's checksum into the signed Limine
+# binary, and Limine refuses a config that doesn't match, so the restored one is enrolled again.
+boot_restore() {
+  local backup=$1
+  if [ -f "$backup" ]; then
+    cp "$backup" /boot/limine.conf.restore
+    mv -f /boot/limine.conf.restore /boot/limine.conf
+  else
+    rm -f /boot/limine.conf
+  fi
+  if [ -e "$SECUREBOOT_MARK" ] && command -v limine-enroll-config >/dev/null 2>&1; then
+    limine-enroll-config || warn "limine-enroll-config failed; run it before rebooting"
+  fi
+  sync -f /boot
+}
+
 boot_apply() {
   local backup=/boot/limine.conf.before-update
   [ -f "$CMDLINE_DIR/myos-10-root.conf" ] || die "no root cmdline drop-in (run step 10-boot first)"
   write_default_limine
   rm -f "$backup"
   if [ -f /boot/limine.conf ]; then cp /boot/limine.conf "$backup"; fi
-  # Fresh header + only managed entries. Snapshot entries come back via limine-snapper-sync.
-  if [ -f "$LIMINE_HEADER" ]; then cp "$LIMINE_HEADER" /boot/limine.conf; fi
+  # Until the rebuild has succeeded, Ctrl-C or a kill puts the previous config back. A power cut in
+  # this window leaves only the header: boot the ISO and copy $backup back (README, Recovery).
+  # shellcheck disable=SC2064 # expand $backup now
+  trap "boot_restore '$backup'; exit 130" INT TERM HUP
+  # Fresh header + only managed entries (drops archinstall's entries). Snapshot entries come back
+  # via limine-snapper-sync. Written via rename, so the file is never half-written.
+  if [ -f "$LIMINE_HEADER" ]; then
+    cp "$LIMINE_HEADER" /boot/limine.conf.new
+    mv -f /boot/limine.conf.new /boot/limine.conf
+  fi
   log "rebuilding initramfs, UKIs and Limine entries"
   if command -v limine-update >/dev/null 2>&1 && limine-update &&
     grep -q "machine-id=$(cat /etc/machine-id)" /boot/limine.conf; then
-    rm -f "$backup"
+    trap - INT TERM HUP
+    rm -f "$backup" "$BOOT_DIRTY"
     remove_archinstall_boot
     if command -v limine-snapper-sync >/dev/null 2>&1; then limine-snapper-sync || warn "limine-snapper-sync failed"; fi
   else
-    if [ -f "$backup" ]; then
-      cp "$backup" /boot/limine.conf
-      die "boot update failed; restored the previous /boot/limine.conf"
-    fi
-    rm -f /boot/limine.conf
+    trap - INT TERM HUP
+    boot_restore "$backup"
+    if [ -f "$backup" ]; then die "boot update failed; restored the previous /boot/limine.conf"; fi
     die "boot update failed; archinstall's boot setup (EFI/BOOT) is untouched and still boots"
   fi
 }
